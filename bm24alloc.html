@@ -152,7 +152,7 @@ function row(o){var g=GOT[o.code],chg=!!U[o.code];
    '<div class="c-h num" data-l="Total now" title="BM 2027 '+fmt(o.nw)+' + BM 2026 '+fmt(o.o26)+(o.o25?' + BM 2025 allocated '+fmt(o.o25):"")+' + counter '+fmt(o.fl)+'">'+fmt(o.have)+'</div><div class="c-x num" data-l="Cover now">'+x1(o.sold?o.have/o.sold:null)+'</div><div class="c-q">'+chips(o)+'</div>'+
    '<div class="c-p" style="display:contents">'+bcodes().map(function(d){var n=pk(o.code,d),ch=U[o.code]&&d in U[o.code];
      return '<div class="pk'+(ch?" chg":"")+'" data-l="'+esc(D.codes[d].rng)+'"><button data-dn="'+o.code+'|'+d+'" aria-label="less">−</button><b class="'+(n?"":"z")+'">'+n+'</b><button data-up="'+o.code+'|'+d+'" aria-label="more">+</button></div>';}).join("")+'</div>'+
-   '<div class="c-g num" data-l="BM 2024"><b>'+fmt(g)+'</b><span class="ak2">'+(NG[o.code]?NG[o.code]+" ctn":"")++'</span></div>'+
+   '<div class="c-g num" data-l="BM 2024"><b>'+fmt(g)+'</b><span class="ak2">'+(NG[o.code]?NG[o.code]+" ctn":"")+'</span></div>'+
    '<div class="c-r num" data-l="Raya total">'+fmt(o.have+g)+'</div><div class="c-x2 num" data-l="Cover after">'+x1(o.sold?(o.have+g)/o.sold:null)+'</div></div>'+(OPEN[o.code]?detail(o):"");}
 function subrow(lab,t,ic){return '<div class="orow sub" style="grid-template-columns:'+grid()+'"><div class="c-i">'+(ic?shape(ic):"")+'</div><div></div><div class="c-o">'+lab+' <span class="nm">'+t.n+' outlets</span></div>'+
   '<div class="c-s num" data-l="Sold 2026">'+fmt(t.sold)+'</div><div class="c-n num" data-l="BM 2027">'+fmt(t.nw)+'</div><div class="c-d num" data-l="BM 2026">'+fmt(t.o26)+'</div><div class="c-e num" data-l="BM 2025">'+fmt(t.o25)+'</div><div class="c-h num" data-l="Total now">'+fmt(t.have)+'</div>'+
