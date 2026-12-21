@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ms">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>&#9989;</text></svg>">
+<style>[hidden]{display:none!important} img{max-width:100%}</style>
+</head>
+<body>
+<title>WH15 Pick</title>
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--ink:#16181d;--mute:#667085;--line:#e3e6ea;--ok:#127a3e;--okbg:#e5f5ec;--warn:#a85a00;--warnbg:#fff1dc;--bad:#b42318;--badbg:#fde8e6;--acc:#1d4ed8}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.35 -apple-system,Segoe UI,Roboto,Arial,sans-serif}
+header{position:sticky;top:0;z-index:5;background:#111827;color:#fff;padding:10px 14px;display:flex;align-items:center;gap:10px}
+header h1{font-size:17px;margin:0;flex:1}
+header button{background:#374151;color:#fff;border:0;border-radius:8px;padding:7px 10px;font-size:14px}
+main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+.mute{color:var(--mute);font-size:13px}
+.pi{display:flex;align-items:center;gap:10px;cursor:pointer}
+.wv{background:#111827;color:#fff;font-weight:700;border-radius:8px;min-width:48px;text-align:center;padding:8px 4px;font-size:16px}
+.pi .nm{flex:1;font-weight:600}
+.prog{height:8px;background:#e5e7eb;border-radius:9px;overflow:hidden;margin-top:6px}.prog i{display:block;height:100%;background:var(--ok)}
+#bar{position:sticky;top:46px;z-index:4;background:var(--bg);padding:8px 0 6px}
+#scanin{width:100%;font-size:20px;padding:11px;border:2px solid var(--acc);border-radius:10px}
+#flash{margin-top:6px;border-radius:10px;padding:9px;font-weight:700;font-size:16px;display:none}
+.f-ok{background:var(--okbg);color:var(--ok)}.f-bad{background:var(--badbg);color:var(--bad)}.f-warn{background:var(--warnbg);color:var(--warn)}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:1px solid var(--line);background:#fff;border-radius:9px;padding:9px 12px;font-size:14px;font-weight:600;color:var(--ink)}
+.btn.p{background:var(--acc);color:#fff;border-color:var(--acc)}
+.bin{margin:12px 0 4px;font-weight:800;font-size:17px;font-family:ui-monospace,Consolas,monospace}
+.ln{background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 10px;margin-bottom:6px;display:flex;align-items:center;gap:8px}
+.ln.done{background:var(--okbg);border-color:#b7e1c6}
+.ln.part{background:var(--warnbg)}
+.ln .info{flex:1;min-width:0}
+.sku{font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:700;word-break:break-all}
+.cnt{font-size:20px;font-weight:800;min-width:62px;text-align:center}
+.qb{width:44px;height:44px;border-radius:10px;border:1px solid var(--line);background:#fff;font-size:22px;font-weight:700}
+.chip{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;margin:3px 4px 0 0;font-family:ui-monospace,Consolas,monospace;background:#fff}
+.chip.on{background:#111827;color:#fff;border-color:#111827}
+.legend summary{font-weight:700;cursor:pointer}
+.legend li{margin:3px 0}
+.sw{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px;border:1px solid var(--line)}
+#foot{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:9px 12px;display:flex;gap:8px;align-items:center;z-index:6}
+#foot .st{flex:1;font-size:13px}
+.msg{padding:30px 16px;text-align:center;color:var(--mute)}
+</style>
+<!--DOC-->
+<header><h1 id="ttl">WH15 Pick</h1><button id="back" hidden>&larr; Senarai</button></header>
+<main id="app"><div class="msg">Memuatkan...</div></main>
+<div id="foot" hidden><div class="st" id="sst"></div><button class="btn p" id="sendB">Hantar ke HQ</button></div>
+<script>
+(function(){
+  var D=null,KEY='',cur=null,dirty={},sel={};
+  var app=document.getElementById('app'),ttl=document.getElementById('ttl'),backB=document.getElementById('back'),foot=document.getElementById('foot'),sst=document.getElementById('sst');
+  var FORM='https://docs.google.com/forms/d/e/1FAIpQLScYDGCsuTz5QLuMjONq_6gfQXFx0hUB3bVL_WbiRG6W3AalNg/formResponse',FIELD='entry.1287064873';
+  function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function hexToBytes(h){var a=new Uint8Array(h.length/2);for(var i=0;i<a.length;i++)a[i]=parseInt(h.substr(i*2,2),16);return a;}
+  function b64ToBytes(s){var b=atob(s),a=new Uint8Array(b.length);for(var i=0;i<b.length;i++)a[i]=b.charCodeAt(i);return a;}
+  function docIdFor(k){return crypto.subtle.digest('SHA-256',new TextEncoder().encode(k)).then(function(buf){var b=new Uint8Array(buf),s='';for(var i=0;i<8;i++)s+=(b[i]<16?'0':'')+b[i].toString(16);return s;});}
+  function load(){
+    if(window.__DOC){D=window.__DOC;return start();}
+    KEY=(location.hash||'').slice(1).toLowerCase();
+    if(!/^[0-9a-f]{64}$/.test(KEY)){app.innerHTML='<div class="msg">Link tidak lengkap. Buka semula link penuh dari WhatsApp.</div>';return;}
+    var ck='wh15pick-doc:'+KEY.slice(0,12);
+    Promise.all([docIdFor(KEY),crypto.subtle.importKey('raw',hexToBytes(KEY),{name:'AES-GCM'},false,['decrypt'])]).then(function(r){
+      return fetch('r/'+r[0]+'.json',{cache:'no-store'}).then(function(res){if(!res.ok)throw 0;return res.json();}).then(function(doc){
+        return crypto.subtle.decrypt({name:'AES-GCM',iv:b64ToBytes(doc.iv),tagLength:128},r[1],b64ToBytes(doc.ct)).then(function(buf){D=JSON.parse(new TextDecoder().decode(buf));try{localStorage.setItem(ck,JSON.stringify(D));}catch(e){}start();});
+      });
+    }).catch(function(){try{var c=localStorage.getItem(ck);if(c){D=JSON.parse(c);return start();}}catch(e){}app.innerHTML='<div class="msg">Tidak dapat buka senarai. Semak internet dan cuba lagi.</div>';});
+  }
+  var DEV=localStorage.getItem('wh15pick-dev');if(!DEV){DEV=Math.random().toString(36).slice(2,8);localStorage.setItem('wh15pick-dev',DEV);}
+  function skey(p){return 'wh15pick:'+D.run+':'+p.pi;}
+  // state per PI: q = {sku: {binId: qty}}, sent = ISO of last successful send, sentSig = what was sent
+  function getS(p){try{return JSON.parse(localStorage.getItem(skey(p)))||{q:{}};}catch(e){return {q:{}};}}
+  function putS(p,s){localStorage.setItem(skey(p),JSON.stringify(s));}
+  function got(s,l){var m=s.q[l.k]||{},t=0;for(var b in m)t+=m[b];return t;}
+  function tot(p){var s=getS(p),t=0;p.lines.forEach(function(l){t+=Math.min(got(s,l),l.n);});return t;}
+  function need(p){return p.lines.reduce(function(a,l){return a+l.n;},0);}
+  function legend(){
+    return '<details class="card legend"><summary>Cara guna (baca dulu)</summary><ul>'+
+      '<li><b>Scan</b> barcode setiap helai (atau tekan <b>+</b>). Kiraan naik pada baris itu.</li>'+
+      '<li>Senarai ikut <b>bin</b>, jalan dari atas ke bawah. Kod bin = tempat ambil.</li>'+
+      '<li><span class="sw" style="background:#fff"></span>belum ambil &nbsp;<span class="sw" style="background:#fff1dc"></span>separuh &nbsp;<span class="sw" style="background:#e5f5ec"></span>cukup</li>'+
+      '<li>Jika barang di <b>bin lain</b>, tekan kod bin kecil di bawah SKU dahulu, kemudian scan.</li>'+
+      '<li>Barang <b>tiada / tak cukup</b> di bin: biarkan, HQ akan nampak baki.</li>'+
+      '<li>Kiraan dihantar ke HQ sendiri setiap 30 saat bila ada internet. Tekan <b>Hantar ke HQ</b> bila habis.</li>'+
+      '<li><b>PENTING:</b> PI yang dipick di sini <b>JANGAN</b> simpan juga di handheld iDCP (kiraan jadi dua kali). HQ masukkan ke iDCP.</li>'+
+      '</ul><div class="mute">Kemas kini senarai: '+esc(D.updatedAt)+' &middot; peranti '+DEV+'</div></details>';
+  }
+  function list(){
+    cur=null;ttl.textContent='WH15 Pick';backB.hidden=true;foot.hidden=false;
+    var h=legend();
+    D.pis.forEach(function(p,i){var t=tot(p),n=need(p);
+      h+='<div class="card pi" data-i="'+i+'"><div class="wv">'+esc(p.w||'-')+'</div><div class="nm">'+esc(p.pi)+' <span class="mute">'+esc(p.ag||'')+'</span>'+
+        '<div class="mute">Sini: '+t+' / '+n+' helai &middot; '+p.lines.length+' baris'+(p.done?' &middot; iDCP dah simpan '+p.done:'')+'</div>'+
+        '<div class="prog"><i style="width:'+(n?Math.round(100*t/n):0)+'%"></i></div></div></div>';});
+    app.innerHTML=h;
+    [].forEach.call(app.querySelectorAll('.pi'),function(e){e.onclick=function(){open(D.pis[+e.dataset.i]);};});
+    status();
+  }
+  var hideDone=false;
+  function open(p){
+    cur=p;ttl.textContent=(p.w?p.w+' ':'')+p.pi;backB.hidden=false;foot.hidden=false;
+    app.innerHTML='<div id="bar"><input id="scanin" inputmode="none" autocomplete="off" placeholder="Scan barcode di sini"><div id="flash"></div>'+
+      '<div class="row" style="margin-top:6px"><span class="mute" id="pt" style="flex:1"></span><button class="btn" id="hd"></button></div></div><div id="lines"></div>';
+    var inp=document.getElementById('scanin');
+    inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();scan(inp.value.trim());inp.value='';}});
+    document.getElementById('hd').onclick=function(){hideDone=!hideDone;draw();};
+    draw();inp.focus();
+  }
+  function binOf(l){return sel[cur.pi+'|'+l.k]!=null?sel[cur.pi+'|'+l.k]:(l.b[0]?l.b[0][1]:0);}
+  function binCode(l,id){for(var i=0;i<l.b.length;i++)if(l.b[i][1]==id)return l.b[i][0];return 'TIADA BIN';}
+  function draw(){
+    var p=cur,s=getS(p),h='',last=null,t=tot(p),n=need(p);
+    document.getElementById('pt').textContent=t+' / '+n+' helai';
+    document.getElementById('hd').textContent=hideDone?'Tunjuk semua':'Sorok yang cukup';
+    p.lines.forEach(function(l,i){
+      var g=got(s,l);if(hideDone&&g>=l.n)return;
+      var bc=binCode(l,binOf(l));
+      if(bc!==last){h+='<div class="bin">'+esc(bc)+'</div>';last=bc;}
+      var chips='';if(l.b.length>1)l.b.forEach(function(b){chips+='<span class="chip'+(b[1]==binOf(l)?' on':'')+'" data-i="'+i+'" data-b="'+b[1]+'">'+esc(b[0])+' ('+b[2]+')</span>';});
+      h+='<div class="ln'+(g>=l.n?' done':g>0?' part':'')+'" id="l'+i+'"><div class="info"><div class="sku">'+esc(l.k)+'</div>'+
+        '<div class="mute">'+esc(l.c)+' &middot; '+esc(l.s)+'</div>'+(chips?'<div>'+chips+'</div>':'')+'</div>'+
+        '<button class="qb" data-i="'+i+'" data-d="-1">&minus;</button><div class="cnt">'+g+'/'+l.n+'</div><button class="qb" data-i="'+i+'" data-d="1">+</button></div>';
+    });
+    var el=document.getElementById('lines');el.innerHTML=h||'<div class="msg">Semua cukup. Tekan Hantar ke HQ.</div>';
+    [].forEach.call(el.querySelectorAll('.qb'),function(b){b.onclick=function(){add(p.lines[+b.dataset.i],+b.dataset.d,true);};});
+    [].forEach.call(el.querySelectorAll('.chip'),function(c){c.onclick=function(){sel[p.pi+'|'+p.lines[+c.dataset.i].k]=+c.dataset.b;draw();};});
+    status();
+  }
+  function flash(t,c){var f=document.getElementById('flash');if(!f)return;f.className=c;f.textContent=t;f.style.display='block';clearTimeout(flash.t);flash.t=setTimeout(function(){f.style.display='none';},2500);}
+  function beep(ok){try{var a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=ok?880:220;o.connect(a.destination);o.start();setTimeout(function(){o.stop();a.close();},ok?90:400);}catch(e){}}
+  function add(l,d,manual){
+    var p=cur,s=getS(p),g=got(s,l);
+    if(d>0&&g>=l.n){flash('LEBIH! '+l.k+' sudah cukup '+l.n+'. Letak balik.','f-warn');beep(false);return;}
+    var b=String(binOf(l));s.q[l.k]=s.q[l.k]||{};
+    if(d<0){if(g<=0)return;if(!(s.q[l.k][b]>0)){for(var k in s.q[l.k])if(s.q[l.k][k]>0){b=k;break;}}}
+    s.q[l.k][b]=(s.q[l.k][b]||0)+d;if(s.q[l.k][b]<=0)delete s.q[l.k][b];
+    s.ch=true;putS(p,s);dirty[p.pi]=1;
+    if(!manual){flash(l.k+'  '+(g+d)+'/'+l.n+'  @ '+binCode(l,+b),'f-ok');beep(true);}
+    draw();var el=document.getElementById('l'+p.lines.indexOf(l));if(el&&!manual)el.scrollIntoView({block:'center'});
+    var inp=document.getElementById('scanin');if(inp&&!manual)inp.focus();
+  }
+  function scan(code){
+    if(!code)return;var c12=code.replace(/\D/g,'').slice(0,12);
+    var ls=cur.lines.filter(function(l){return l.bc&&(l.bc===code||l.bc.slice(0,12)===c12);});
+    if(!ls.length){ls=cur.lines.filter(function(l){return l.k.toUpperCase()===code.toUpperCase();});}
+    if(!ls.length){flash('TIADA dalam '+cur.pi+': '+code,'f-bad');beep(false);return;}
+    var s=getS(cur),l=ls.find(function(x){return got(s,x)<x.n;})||ls[0];add(l,1,false);
+  }
+  function body(p){var s=getS(p),parts=[];
+    p.lines.forEach(function(l){var m=s.q[l.k]||{};for(var b in m)if(m[b]>0)parts.push(l.k+'@'+b+'='+m[b]);});
+    return '#WH15PICK v1\n'+p.pi+' dev='+DEV+' run='+D.run+' at='+new Date().toISOString()+' n='+tot(p)+'\n'+parts.join(';');}
+  function send(p,force){var s=getS(p);if(!s.ch&&!force)return Promise.resolve();
+    if(window.__DOC){status('PREVIEW - tidak dihantar ke HQ.');return Promise.resolve();}
+    var b=new URLSearchParams();b.append(FIELD,body(p));
+    return fetch(FORM,{method:'POST',mode:'no-cors',body:b}).then(function(){var s2=getS(p);s2.ch=false;s2.sent=new Date().toISOString();putS(p,s2);status();},function(){status('Tiada internet - akan cuba lagi.');});}
+  function sendAll(force){D.pis.forEach(function(p){var s=getS(p);if(s.ch||(force&&Object.keys(s.q).length))send(p,force);});}
+  function status(x){if(x){sst.textContent=x;return;}
+    var un=D.pis.filter(function(p){return getS(p).ch;}).length,ls=D.pis.map(function(p){return getS(p).sent;}).filter(Boolean).sort().pop();
+    sst.textContent=(un?'Belum dihantar ('+un+' PI). ':'Semua dihantar. ')+(ls?'Terakhir: '+new Date(ls).toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'}):'');}
+  document.getElementById('sendB').onclick=function(){sendAll(true);flash&&0;};
+  backB.onclick=list;
+  setInterval(function(){sendAll(false);},30000);
+  window.addEventListener('online',function(){sendAll(false);});
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')sendAll(false);});
+  function start(){if(!D.pis||!D.pis.length){app.innerHTML='<div class="msg">Tiada pick dibuka.</div>';return;}list();}
+  load();
+})();
+</script>
+
+</body>
+</html>
