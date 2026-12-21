@@ -82,7 +82,7 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   function need(p){return p.lines.reduce(function(a,l){return a+l.n;},0);}
   function legend(){
     return '<details class="card legend"><summary>Cara guna (baca dulu)</summary><ul>'+
-      '<li><b>Scan</b> barcode setiap helai (atau tekan <b>+</b>). Kiraan naik pada baris itu.</li>'+
+      '<li><b>Scan</b> barcode setiap helai: guna scanner, atau tekan <b>&#128247; Kamera</b> dan halakan kamera telefon ke barcode (atau tekan <b>+</b>). Kiraan naik pada baris itu.</li>'+
       '<li>Senarai ikut <b>bin</b>, jalan dari atas ke bawah. Kod bin = tempat ambil.</li>'+
       '<li><span class="sw" style="background:#fff"></span>belum ambil &nbsp;<span class="sw" style="background:#fff1dc"></span>separuh &nbsp;<span class="sw" style="background:#e5f5ec"></span>cukup</li>'+
       '<li>Jika barang di <b>bin lain</b>, tekan kod bin kecil di bawah SKU dahulu, kemudian scan.</li>'+
@@ -105,10 +105,13 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   var hideDone=false;
   function open(p){
     cur=p;ttl.textContent=(p.w?p.w+' ':'')+p.pi;backB.hidden=false;foot.hidden=false;
-    app.innerHTML='<div id="bar"><input id="scanin" inputmode="none" autocomplete="off" placeholder="Scan barcode di sini"><div id="flash"></div>'+
+    app.innerHTML='<div id="bar"><div class="row"><input id="scanin" inputmode="none" autocomplete="off" placeholder="Scan barcode di sini" style="flex:1"><button class="btn" id="camB" style="margin-left:6px;font-size:18px;padding:10px 12px">&#128247; Kamera</button></div><div id="flash"></div>'+
       '<div class="row" style="margin-top:6px"><span class="mute" id="pt" style="flex:1"></span><button class="btn" id="hd"></button></div></div><div id="lines"></div>';
     var inp=document.getElementById('scanin');
-    inp.addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();scan(inp.value.trim());inp.value='';}});
+    inp.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(inp.t);var v=inp.value.trim();inp.value='';scan(v);}});
+    // scanners that send no Enter: take the code once typing pauses
+    inp.addEventListener('input',function(){clearTimeout(inp.t);inp.t=setTimeout(function(){var v=inp.value.trim();if(v.length>=8){inp.value='';scan(v);}},250);});
+    document.getElementById('camB').onclick=camOpen;
     document.getElementById('hd').onclick=function(){hideDone=!hideDone;draw();};
     draw();inp.focus();
   }
@@ -152,6 +155,38 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     if(!ls.length){flash('TIADA dalam '+cur.pi+': '+code,'f-bad');beep(false);return;}
     var s=getS(cur),l=ls.find(function(x){return got(s,x)<x.n;})||ls[0];add(l,1,false);
   }
+  // ---- camera scan (phone without scanner) ----
+  var cam=null;
+  function camOpen(){
+    if(cam)return;
+    var ov=document.createElement('div');ov.id='camov';
+    ov.style.cssText='position:fixed;inset:0;background:#000;z-index:99;display:flex;flex-direction:column';
+    ov.innerHTML='<div id="camv" style="flex:1;position:relative;overflow:hidden"><video id="camvid" playsinline muted style="width:100%;height:100%;object-fit:cover"></video>'+
+      '<div style="position:absolute;left:8%;right:8%;top:40%;height:20%;border:3px solid #3f3;border-radius:8px"></div></div>'+
+      '<div id="camf" style="color:#fff;font-size:18px;padding:10px;min-height:48px;background:#222"></div>'+
+      '<button id="camx" style="font-size:20px;padding:14px;background:#c33;color:#fff;border:0">Tutup kamera</button>';
+    document.body.appendChild(ov);
+    cam={ov:ov,last:'',lastT:0,stop:null};
+    document.getElementById('camx').onclick=camClose;
+    var hit=function(code){var now=Date.now();if(code===cam.last&&now-cam.lastT<1500)return;cam.last=code;cam.lastT=now;
+      scan(code);var f=document.getElementById('flash'),cf=document.getElementById('camf');if(f&&cf){cf.textContent=f.textContent;cf.style.background=f.className==='f-ok'?'#164':f.className==='f-warn'?'#a60':'#a22';}};
+    if('BarcodeDetector' in window){
+      navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}).then(function(st){
+        var v=document.getElementById('camvid');v.srcObject=st;v.play();
+        var bd=new BarcodeDetector({formats:['code_128','ean_13','ean_8','upc_a','upc_e','code_39','qr_code','itf']}),run=true;
+        cam.stop=function(){run=false;st.getTracks().forEach(function(t){t.stop();});};
+        (function loop(){if(!run)return;bd.detect(v).then(function(r){if(r&&r[0])hit(r[0].rawValue.trim());}).catch(function(){}).then(function(){setTimeout(loop,150);});})();
+      }).catch(function(e){document.getElementById('camf').textContent='Kamera tidak dibenarkan: '+e.message;});
+    }else{
+      document.getElementById('camv').innerHTML='<div id="camz" style="width:100%"></div>';
+      var go=function(){var q=new Html5Qrcode('camz');
+        q.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:120}},function(t){hit(t.trim());},function(){}).catch(function(e){document.getElementById('camf').textContent='Kamera tidak dibenarkan: '+e;});
+        cam.stop=function(){q.stop().catch(function(){});};};
+      if(window.Html5Qrcode)go();else{var sc=document.createElement('script');sc.src='https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js';sc.onload=go;
+        sc.onerror=function(){document.getElementById('camf').textContent='Gagal muat pengimbas. Guna butang +.';};document.head.appendChild(sc);}
+    }
+  }
+  function camClose(){if(!cam)return;try{cam.stop&&cam.stop();}catch(e){}cam.ov.remove();cam=null;}
   function body(p){var s=getS(p),parts=[];
     p.lines.forEach(function(l){var m=s.q[l.k]||{};for(var b in m)if(m[b]>0)parts.push(l.k+'@'+b+'='+m[b]);});
     return '#WH15PICK v1\n'+p.pi+' dev='+DEV+' run='+D.run+' at='+new Date().toISOString()+' n='+tot(p)+'\n'+parts.join(';');}
@@ -164,7 +199,7 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     var un=D.pis.filter(function(p){return getS(p).ch;}).length,ls=D.pis.map(function(p){return getS(p).sent;}).filter(Boolean).sort().pop();
     sst.textContent=(un?'Belum dihantar ('+un+' PI). ':'Semua dihantar. ')+(ls?'Terakhir: '+new Date(ls).toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'}):'');}
   document.getElementById('sendB').onclick=function(){sendAll(true);flash&&0;};
-  backB.onclick=list;
+  backB.onclick=function(){camClose();list();};
   setInterval(function(){sendAll(false);},30000);
   window.addEventListener('online',function(){sendAll(false);});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')sendAll(false);});
