@@ -105,12 +105,12 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   var hideDone=false;
   function open(p){
     cur=p;ttl.textContent=(p.w?p.w+' ':'')+p.pi;backB.hidden=false;foot.hidden=false;
-    app.innerHTML='<div id="bar"><div class="row"><input id="scanin" inputmode="none" autocomplete="off" placeholder="Scan barcode di sini" style="flex:1"><button class="btn" id="camB" style="margin-left:6px;font-size:18px;padding:10px 12px">&#128247; Kamera</button></div><div id="flash"></div>'+
+    app.innerHTML='<div id="bar"><div class="row"><input id="scanin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode di sini" style="flex:1"><button class="btn" id="camB" style="margin-left:6px;font-size:18px;padding:10px 12px">&#128247; Kamera</button></div><div id="flash"></div><div class="mute" id="dbg"></div>'+
       '<div class="row" style="margin-top:6px"><span class="mute" id="pt" style="flex:1"></span><button class="btn" id="hd"></button></div></div><div id="lines"></div>';
     var inp=document.getElementById('scanin');
     inp.addEventListener('keydown',function(e){if(e.key==='Enter'||e.key==='Tab'){e.preventDefault();clearTimeout(inp.t);var v=inp.value.trim();inp.value='';scan(v);}});
     // scanners that send no Enter: take the code once typing pauses
-    inp.addEventListener('input',function(){clearTimeout(inp.t);inp.t=setTimeout(function(){var v=inp.value.trim();if(v.length>=8){inp.value='';scan(v);}},250);});
+    inp.addEventListener('input',function(){clearTimeout(inp.t);inp.t=setTimeout(function(){var v=inp.value.trim();if(v.length>=8){inp.value='';scan(v);}},400);});
     document.getElementById('camB').onclick=camOpen;
     document.getElementById('hd').onclick=function(){hideDone=!hideDone;draw();};
     draw();inp.focus();
@@ -132,7 +132,7 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     });
     var el=document.getElementById('lines');el.innerHTML=h||'<div class="msg">Semua cukup. Tekan Hantar ke HQ.</div>';
     [].forEach.call(el.querySelectorAll('.qb'),function(b){b.onclick=function(){add(p.lines[+b.dataset.i],+b.dataset.d,true);};});
-    [].forEach.call(el.querySelectorAll('.chip'),function(c){c.onclick=function(){sel[p.pi+'|'+p.lines[+c.dataset.i].k]=+c.dataset.b;draw();};});
+    [].forEach.call(el.querySelectorAll('.chip'),function(c){c.onclick=function(){sel[p.pi+'|'+p.lines[+c.dataset.i].k]=+c.dataset.b;draw();refocus();};});
     status();
   }
   function flash(t,c){var f=document.getElementById('flash');if(!f)return;f.className=c;f.textContent=t;f.style.display='block';clearTimeout(flash.t);flash.t=setTimeout(function(){f.style.display='none';},2500);}
@@ -146,12 +146,14 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     s.ch=true;putS(p,s);dirty[p.pi]=1;
     if(!manual){flash(l.k+'  '+(g+d)+'/'+l.n+'  @ '+binCode(l,+b),'f-ok');beep(true);}
     draw();var el=document.getElementById('l'+p.lines.indexOf(l));if(el&&!manual)el.scrollIntoView({block:'center'});
-    var inp=document.getElementById('scanin');if(inp&&!manual)inp.focus();
+    refocus();
   }
   function scan(code){
-    if(!code)return;var c12=code.replace(/\D/g,'').slice(0,12);
-    var ls=cur.lines.filter(function(l){return l.bc&&(l.bc===code||l.bc.slice(0,12)===c12);});
-    if(!ls.length){ls=cur.lines.filter(function(l){return l.k.toUpperCase()===code.toUpperCase();});}
+    code=String(code||'').trim().toUpperCase().replace(/\s+/g,'');if(!code||!cur)return;
+    var d=document.getElementById('dbg');if(d)d.textContent='Terima: '+code;
+    var z=code.replace(/^0+/,''),cands=[code,z];if(code.length===13)cands.push(code.slice(0,12));if(z.length===13)cands.push(z.slice(0,12));
+    var ls=cur.lines.filter(function(l){return l.bc&&cands.indexOf(l.bc)>=0;});
+    if(!ls.length){ls=cur.lines.filter(function(l){return l.k.toUpperCase()===code;});}
     if(!ls.length){flash('TIADA dalam '+cur.pi+': '+code,'f-bad');beep(false);return;}
     var s=getS(cur),l=ls.find(function(x){return got(s,x)<x.n;})||ls[0];add(l,1,false);
   }
@@ -199,7 +201,15 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     var un=D.pis.filter(function(p){return getS(p).ch;}).length,ls=D.pis.map(function(p){return getS(p).sent;}).filter(Boolean).sort().pop();
     sst.textContent=(un?'Belum dihantar ('+un+' PI). ':'Semua dihantar. ')+(ls?'Terakhir: '+new Date(ls).toLocaleTimeString('ms-MY',{hour:'2-digit',minute:'2-digit'}):'');}
   document.getElementById('sendB').onclick=function(){sendAll(true);flash&&0;};
-  backB.onclick=function(){camClose();list();};
+  function refocus(){var i=document.getElementById('scanin');if(i&&cur&&!cam)i.focus();}
+  var kb='',kt=null;
+  document.addEventListener('keydown',function(e){
+    if(!cur||cam)return;var a=document.activeElement;if(a&&a.id==='scanin')return;
+    if(e.key==='Enter'||e.key==='Tab'){if(kb){e.preventDefault();var v=kb;kb='';scan(v);}return;}
+    if(e.key&&e.key.length===1){kb+=e.key;clearTimeout(kt);kt=setTimeout(function(){if(kb.length>=8){var v=kb;kb='';scan(v);}else kb='';},300);}
+  },true);
+  document.addEventListener('click',function(e){var t=e.target.tagName;if(t!=='INPUT'&&t!=='BUTTON')refocus();});
+  backB.onclick=function(){camClose();cur=null;list();};
   setInterval(function(){sendAll(false);},30000);
   window.addEventListener('online',function(){sendAll(false);});
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='hidden')sendAll(false);});
