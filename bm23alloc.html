@@ -79,11 +79,12 @@ var BM23P=(function(){
     if(!n)Object.keys(x.acs).forEach(function(a){fr+=free[a]||0;n++;});
     return [ov,gap>0?0:1,-(fr/n),x.id];}
   function less(a,b){for(var i=0;i<a.length;i++){if(a[i]<b[i])return true;if(a[i]>b[i])return false;}return false;}
-  /* -> best free carton of this kind for the outlet; {x, why}: why = the art-col rule it breaks when nothing clean is left */
-  function best(S,C,o,kind){
+  /* -> best free carton of this kind for the outlet; {x, why}: why = the art-col rule it breaks when nothing clean is left.
+     late = {wave: 1} of closed waves: their cartons come last, the label on them has no outlet */
+  function best(S,C,o,kind,late){
     var mine=holds(S,C,o.code),has=acsOf(mine),rg=rngOf(mine),free={},b=null,bs=null,w="";
     C.forEach(function(x){if(!S[x.id])Object.keys(x.acs).forEach(function(a){free[a]=(free[a]||0)+1;});});
-    C.forEach(function(x){if(S[x.id]||x.kind!==kind)return;var br=breaks(o,x,has),s=[br?1:0].concat(score(o,x,has,rg,free));
+    C.forEach(function(x){if(S[x.id]||x.kind!==kind)return;var br=breaks(o,x,has),s=[br?1:0,late&&late[x.wave]?1:0].concat(score(o,x,has,rg,free));
       if(!b||less(s,bs)){b=x;bs=s;w=br;}});
     return b?{x:b,why:w}:null;}
   /* -> the carton to take back: one that breaks the rule first, else the colour with the fewest free cartons */
@@ -107,7 +108,8 @@ if(typeof module!=="undefined")module.exports=BM23P;
 <script>
 (function(){
 "use strict";
-var D,KEYHEX,STORE,VIEW="o",OPEN={},WOPEN={},SK={k:"sold",d:-1},F={q:"",r:"",s:"",g:"",em:false},O=[],BY={},C=[],CX={},S={},BASE={},LOCK={},UNDO=[],HQ=null,FIN=null,HQERR=false,SAVING="",EDIT=false;
+var D,KEYHEX,STORE,VIEW="o",OPEN={},WOPEN={},SK={k:"sold",d:-1},F={q:"",r:"",s:"",g:"",em:false},O=[],BY={},C=[],CX={},S={},BASE={},LOCK={},UNDO=[],HQ=null,FIN=null,HQERR=false,SAVING="",EDIT=false,
+  READ=false,FROM="",SEQ=0,SEEN=0,SAVES=0,SENT=null,ORDER=null,CLOSEDW={},UNDONE=[],GONE={},PEND=false;   /* FROM = the HQ save these edits started from */
 var SHEET="https://docs.google.com/spreadsheets/d/1iDooagNQXRBkeoj5U0U9BcgvF-FuhSx79ovvsnqw-rs/gviz/tq?tqx=out:csv&tq="+encodeURIComponent("select A,B where B contains 'BM23ALLOC'");
 var FORM="https://docs.google.com/forms/d/e/1FAIpQLScYDGCsuTz5QLuMjONq_6gfQXFx0hUB3bVL_WbiRG6W3AalNg/formResponse",FIELD="entry.1287064873";
 var R4=["SBM","RBM","SJH","KUR"],RN={SBM:"slim fit BM",RBM:"reg fit BM",SJH:"slim fit Johor",KUR:"kurta (top only)"},MISS=24;
@@ -125,39 +127,62 @@ function boot(){
   O=D.o;O.forEach(function(o){BY[o.code]=o;});C=D.c;C.forEach(function(x){CX[x.id]=x;});
   C.forEach(function(x){BASE[x.id]=D.plan[x.id]||"";});S=Object.assign({},BASE);
   STORE="bm23alloc1:"+D.ver;
-  try{var j=JSON.parse(localStorage.getItem(STORE)||"null");if(j&&typeof j.t==="string"){S=unpack(j.t);EDIT=!!j.e;}}catch(e){}
-  render();fetchHQ(true);setInterval(function(){fetchHQ(false);},60000);
+  try{var j=JSON.parse(localStorage.getItem(STORE)||"null");if(j&&typeof j.t==="string"){S=unpack(j.t);EDIT=!!j.e;FROM=j.f||"";}}catch(e){}
+  if(window.__DOC)READ=true;render();fetchHQ();setInterval(fetchHQ,60000);
 }
-function keep(){try{localStorage.setItem(STORE,JSON.stringify({t:pack(S),e:EDIT}));}catch(e){}}
-/* ---------- HQ log: DRAFT / FINAL rows from this page, PRINTED rows from the label script ---------- */
-function rowsOf(t){var re=/"([^"]*)","#ALLOC v1\s*\nBM23ALLOC (DRAFT|FINAL|PRINTED \d\d) ([0-9a-f]{8}) n=(\d+)\n([\s\S]*?)\nEND"/g,m,L=[];
-  while((m=re.exec(t))){if(m[3]!==D.ver)continue;var body=m[5].split("\n").map(function(s){return s.trim();}).join("\n");L.push({at:m[1],k:m[2].split(" ")[0],n:+m[4],t:body});}return L;}
-function fetchHQ(first){if(window.__DOC)return Promise.resolve();return fetch(SHEET+"&t="+Date.now()).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){HQERR=false;
-    var last=null,fin=null,lk={};rowsOf(t.replace(/\r/g,"")).forEach(function(r){var s=unpack(r.t),n=Object.keys(s).filter(function(i){return s[i];}).length;if(n!==r.n)return;   /* cut row = ignored */
-      if(r.k==="PRINTED"){Object.keys(s).forEach(function(i){if(s[i])lk[i]=s[i];});}else{last={at:r.at,k:r.k,t:pack(s)};if(r.k==="FINAL")fin=last;}});
-    var was=JSON.stringify([HQ,LOCK]);HQ=last;FIN=fin;LOCK=lk;
+function keep(){try{localStorage.setItem(STORE,JSON.stringify({t:pack(S),e:EDIT,f:FROM}));}catch(e){}}
+/* ---------- HQ log: DRAFT / FINAL rows from this page, PRINTED rows from the label script (n=0 = that wave closed with blank labels) ---------- */
+function rowsOf(t){var re=/"([^"]*)","#ALLOC v1\s*\nBM23ALLOC (DRAFT|FINAL|PRINTED \d\d) ([0-9a-f]{8}) n=(\d+)\n([^"]*?)\nEND"/g,m,L=[];
+  while((m=re.exec(t))){if(m[3]!==D.ver)continue;var body=m[5].split("\n").map(function(s){return s.trim();}).join("\n");L.push({at:m[1],k:m[2].split(" ")[0],w:"B23-"+m[2].slice(-2),n:+m[4],t:body});}return L;}
+/* {carton: outlet} exactly as written, also for an outlet that is no longer on the page */
+function idsOf(t){var m={};t.split("\n").forEach(function(l){var e=l.split("=");if(e.length===2)e[1].split(",").forEach(function(i){var k=lid(i.trim());if(CX[k])m[k]=e[0];});});return m;}
+function withLock(s){Object.keys(LOCK).forEach(function(i){s[i]=LOCK[i];});return s;}
+function hqT(){return pack(withLock(unpack(HQ.t)));}
+function key(h){return h?h.k+" "+h.at:"";}
+function bgRender(){var a=document.activeElement;if(a&&a.tagName==="SELECT"){PEND=true;return;}render();}   /* never close a list he has open */
+function fetchHQ(){if(window.__DOC)return Promise.resolve();var my=++SEQ,ac=new AbortController(),tm=setTimeout(function(){ac.abort();},10000);
+  return fetch(SHEET+"&t="+Date.now(),{signal:ac.signal}).then(function(r){if(!r.ok)throw 0;return r.text();}).then(function(t){clearTimeout(tm);
+    if(t.charAt(0)!=='"')throw 0;if(my<SEEN)return;SEEN=my;                               /* a Google error page is not an empty log; a late old answer is dropped */
+    var e=HQERR||!READ,pre=pack(S),last=null,fin=null,lk={},cw={};HQERR=false;READ=true;
+    rowsOf(t.replace(/\r/g,"")).forEach(function(r){var ids=idsOf(r.t);if(Object.keys(ids).length!==r.n)return;   /* cut row = ignored */
+      if(r.k==="PRINTED"){cw[r.w]=1;Object.keys(ids).forEach(function(i){lk[i]=ids[i];});}else{last={at:r.at,k:r.k,t:r.t};if(r.k==="FINAL")fin=last;}});
+    var was=JSON.stringify([HQ,LOCK,CLOSEDW]);if(pre===(HQ?hqT():pack(withLock(Object.assign({},BASE)))))EDIT=false;   /* moved and undone = no change of his own */
+    HQ=last;FIN=fin;LOCK=lk;CLOSEDW=cw;GONE={};if(last){var g=idsOf(last.t);Object.keys(g).forEach(function(i){if(!BY[g[i]]&&!lk[i])(GONE[g[i]]=GONE[g[i]]||[]).push(i);});}
     if(last&&!EDIT)S=unpack(last.t);
-    var mv=false;Object.keys(LOCK).forEach(function(i){if(S[i]!==LOCK[i]){S[i]=LOCK[i];mv=true;}});
-    if(first||mv||was!==JSON.stringify([HQ,LOCK]))render();
-  }).catch(function(){if(!HQERR){HQERR=true;render();}});}
-function saveHQ(kind){var t=pack(S),n=C.filter(function(x){return S[x.id];}).length,b=new URLSearchParams();
+    if(EDIT)Object.keys(LOCK).forEach(function(i){if(S[i]!==LOCK[i])UNDONE.push(i);});withLock(S);
+    if(SENT&&last&&last.k===SENT.k&&last.t===SENT.t){SENT=null;SAVING="";FROM=key(last);if(pack(S)===hqT())EDIT=false;e=true;}
+    keep();if(e||pre!==pack(S)||was!==JSON.stringify([HQ,LOCK,CLOSEDW]))bgRender();
+  }).catch(function(){clearTimeout(tm);if(my<SEEN)return;if(!HQERR||!READ){HQERR=READ=true;bgRender();}});}
+function newer(){return !!(HQ&&EDIT&&key(HQ)!==FROM&&pack(S)!==hqT());}
+function differs(){var h=withLock(unpack(HQ.t));return C.filter(function(x){return S[x.id]!==h[x.id];}).length;}
+function askSave(kind){SAVING="Checking the HQ log…";render();fetchHQ().then(function(){SAVING="";render();var fr=C.filter(function(x){return !S[x.id];}).length,q=[];
+  if(HQ&&HQ.k===kind&&pack(S)===hqT())return;
+  if(HQERR)q.push("The HQ log cannot be read right now, so a newer save by someone else would not show here.");
+  if(newer())q.push("HQ has a NEWER save ("+(HQ.k==="FINAL"?"FINAL":"draft")+" of "+HQ.at+") than the one you started from. Saving replaces it: "+differs()+" cartons differ.");
+  if(kind==="FINAL")q.push((C.length-fr)+" cartons go to "+O.filter(function(o){return hold(o).length;}).length+" outlets"+(fr?", "+fr+" stay in WH":"")+".\nFrom now on carton labels print with these outlets. You can still change waves that are not closed and press this again.");
+  if(q.length&&!confirm((kind==="FINAL"?"Save as FINAL?":"Save draft?")+"\n\n"+q.join("\n\n")))return;saveHQ(kind);});}
+function saveHQ(kind){var t=pack(S),n=C.filter(function(x){return S[x.id];}).length,b=new URLSearchParams(),mine=++SAVES;if(window.__DOC){SAVING="Test copy: nothing is saved.";render();return;}SENT={k:kind,t:t};
   b.append(FIELD,"#ALLOC v1\nBM23ALLOC "+kind+" "+D.ver+" n="+n+"\n"+t+"\nEND");SAVING="Saving…";render();
-  var tries=0;function look(){tries++;fetchHQ(false).then(function(){if(HQ&&HQ.k===kind&&HQ.t===t){if(pack(S)===t)EDIT=false;SAVING="";keep();render();}
-      else if(tries<8)setTimeout(look,2500);else{SAVING="Not confirmed by HQ. Check the internet and press it again, or use Copy for group.";render();}});}
-  fetch(FORM,{method:"POST",mode:"no-cors",body:b}).then(function(){setTimeout(look,1500);},function(){SAVING="No internet: NOT saved. Your picks are kept on this device; press it again later.";render();});}
+  var tries=0;function look(){if(mine!==SAVES||!SENT)return;tries++;fetchHQ().then(function(){if(mine!==SAVES||!SENT)return;
+      if(tries<8)setTimeout(look,2500);else{SAVING="Not confirmed by HQ yet. Check the internet and press it again, or use Copy for group.";render();}});}
+  fetch(FORM,{method:"POST",mode:"no-cors",body:b}).then(function(){setTimeout(look,1500);},function(){if(mine!==SAVES)return;SENT=null;SAVING="No internet: NOT saved. Your picks are kept on this device; press it again later.";render();});}
 /* ---------- moves ---------- */
-function move(fn){UNDO.push(pack(S));if(UNDO.length>60)UNDO.shift();fn();EDIT=true;SAVING="";keep();render();}
-function plus(o,k){var b=BM23P.best(S,C,o,k);if(!b){alert("No free "+(k==="F"?"family":"adult")+" carton left. Take one from another outlet first (−).");return;}
+function ready(){if(READ)return true;alert("One second, still reading what is saved at HQ.");render();return false;}
+function move(fn){if(!ready())return;UNDO.push(pack(S));if(UNDO.length>60)UNDO.shift();if(!EDIT)FROM=key(HQ);fn();EDIT=true;UNDONE=[];if(!/^(Saving|Checking)/.test(SAVING))SAVING="";keep();render();}
+/* a closed wave has its label already: without an outlet on it when the FINAL came later */
+function emOk(o){return !(o.rg==="EM"&&!hold(o).length)||confirm(o.code+" is East Malaysia: old season normally does not go there because it cannot be returned. Add anyway?");}
+function shutOk(x){return !CLOSEDW[x.wave]||confirm(x.wave+" is already closed and the label on "+x.id+" has no outlet. It needs a reprint after you save. Give it an outlet anyway?");}
+function plus(o,k){if(!ready())return;var b=BM23P.best(S,C,o,k,CLOSEDW);if(!b){alert("No free "+(k==="F"?"family":"adult")+" carton left. Take one from another outlet first (−).");return;}
   if(b.why&&!confirm(o.code+": every free carton left gives too many of one colour ("+b.why+"). Add "+b.x.id+" anyway?"))return;
-  if(o.rg==="EM"&&!hold(o).length&&!confirm(o.code+" is East Malaysia: old season normally does not go there because it cannot be returned. Add anyway?"))return;
+  if(!emOk(o)||!shutOk(b.x))return;
   move(function(){S[b.x.id]=o.code;});}
 function minus(o,k){var x=BM23P.worst(S,C.filter(function(y){return !LOCK[y.id];}),o,k);if(!x){alert("The label of this carton is already printed, it cannot move here.");return;}move(function(){S[x.id]="";});}
-function put(id,c){if(LOCK[id]){alert(id+": label already printed for "+LOCK[id]+".");render();return;}var x=CX[id],o=BY[c];
-  if(o){var h=BM23P.acsOf(hold(o).filter(function(y){return y!==x;})),w=BM23P.breaks(o,x,h);if(w&&!confirm(c+": too many of one colour ("+w+"). Put "+id+" there anyway?")){render();return;}}
+function put(id,c){if(!ready())return;if(LOCK[id]){alert(id+": label already printed for "+LOCK[id]+".");render();return;}var x=CX[id],o=BY[c];
+  if(o){var h=BM23P.acsOf(hold(o).filter(function(y){return y!==x;})),w=BM23P.breaks(o,x,h);if(w&&!confirm(c+": too many of one colour ("+w+"). Put "+id+" there anyway?")||!emOk(o)||!shutOk(x)){render();return;}}
   move(function(){S[id]=c;});}
 function hold(o){return BM23P.holds(S,C,o.code);}
 function G(o){var L=hold(o),g={F:0,A:0,pcs:0,a:0,k:0,n:L.length};L.forEach(function(x){g[x.kind]++;g.pcs+=x.pcs;g.a+=x.A;g.k+=x.K;});return g;}
-function chips(o,rg){return R4.map(function(r){var h=o.r[r]||0,b=rg[r]||0,c=h>=MISS?"has":h+b>=MISS?"add":"gap";return '<span class="rc '+c+'" title="'+RN[r]+": has "+h+" pcs"+(b?" + BM 2023 "+b:"")+'">'+r+"</span>";}).join("");}
+function chips(o,rg){return R4.map(function(r){var h=o.r[r]||0,b=rg[r]||0,c=h>=MISS?"has":h+b>=MISS?"add":"gap";return '<span class="rc '+c+'" title="'+RN[r]+": "+h+" pcs in BM 2027 / 26 / 25 / 24 (counter not counted)"+(b?" + BM 2023 "+b:"")+'">'+r+"</span>";}).join("");}
 /* contents of a carton, one line per art-col */
 function cont(x){var m={};x.sz.forEach(function(z){var a=z[0]+"-"+z[1];(m[a]=m[a]||[]).push(z);});
   return Object.keys(m).sort().map(function(a){var q=0,s=m[a].slice().sort(function(p,r){return SZO.indexOf(p[2])-SZO.indexOf(r[2]);}).map(function(z){q+=z[3];return z[2]+":"+z[3];}).join(" ");
@@ -170,12 +195,12 @@ function val(o,k){var g;switch(k){case "code":return o.code;case "sold":case "nw
 function pkc(o,k,n){return '<td class="pkc"><span class="pk"><button data-dn="'+o.code+"|"+k+'" aria-label="less"'+(n?"":" disabled")+'>−</button><b class="'+(n?"":"z")+'">'+n+'</b><button data-up="'+o.code+"|"+k+'" aria-label="more">+</button></span></td>';}
 function row(o){var g=G(o),rg=BM23P.rngOf(hold(o)),chg=C.some(function(x){return (S[x.id]===o.code)!==(BASE[x.id]===o.code);}),p=o.paid;
   return '<tr class="r'+(chg?" chg":"")+'" data-o="'+o.code+'"><td class="o"><span class="code">'+esc(o.code)+'</span><span class="a2"><span class="nm">'+esc(o.name)+" · </span>"+esc(o.sup)+" · LOT "+esc(o.lot)+'</span></td>'+
-   "<td>"+fmt(o.sold)+'<span class="a2">'+(o.sent?Math.round(100*o.sold/o.sent)+"% of "+fmt(o.sent):"new")+"</span></td><td>"+x1(o.sold?o.have/o.sold:null)+"</td>"+
+   "<td>"+fmt(o.sold)+'<span class="a2">'+(o.bf?"+ "+fmt(o.bf)+" Byford":o.sent?Math.round(100*o.sold/o.sent)+"% of "+fmt(o.sent):"new")+"</span></td><td>"+x1(o.sold?o.have/o.sold:null)+"</td>"+
    pkc(o,"F",g.F)+pkc(o,"A",g.A)+'<td class="'+(g.n?"now":"")+'"><b>'+fmt(g.pcs)+'</b><span class="a2">'+(g.n?g.a+" adult"+(g.k?" + "+g.k+" kids":""):"")+"</span></td><td><b>"+x1(o.sold?(o.have+g.pcs)/o.sold:null)+"</b></td>"+
    "<td><b>"+fmt(o.have)+"</b>"+(o.fl?'<span class="a2">counter '+o.fl+"</span>":"")+"</td><td>"+fmt(o.nw)+"</td><td>"+fmt(o.b26)+"</td><td>"+fmt(o.b25)+"</td><td>"+fmt(o.b24)+"</td><td>"+fmt(o.have+g.pcs)+"</td>"+
    "<td>"+(p&&p[0]?"RM"+p[0]:"–")+'<span class="a2">'+(p&&p[1]?"kids RM"+p[1]:"")+'</span></td><td style="text-align:left">'+chips(o,rg)+"</td></tr>"+(OPEN[o.code]?det(o):"");}
 function det(o){var L=hold(o).slice().sort(function(a,b){return a.id<b.id?-1:1;}),free=C.filter(function(x){return !S[x.id];});
-  var h='<tr><td class="det" colspan="'+COL.length+'"><div class="detw"><b>'+esc(o.code)+"</b> "+esc(o.name)+' <span class="muted">· sent '+fmt(o.sent)+" for Raya 2026, sold "+fmt(o.sold)+" (kids "+fmt(o.kids)+")"+(o.paid?" · "+o.paid[2]+"% of its BM sold at RM99 or less":"")+" · carton labels print ZON "+o.zon+" LOT "+esc(o.lot)+"</span>";
+  var h='<tr><td class="det" colspan="'+COL.length+'"><div class="detw"><b>'+esc(o.code)+"</b> "+esc(o.name)+' <span class="muted">· Raya 2026: '+(o.bf?"sent "+fmt(o.sent)+" Alain Delon + Byford, sold "+fmt(o.sold)+" Alain Delon (kids "+fmt(o.kids)+") + "+fmt(o.bf)+" Byford":"sent "+fmt(o.sent)+", sold "+fmt(o.sold)+" (kids "+fmt(o.kids)+")")+(o.paid?" · "+o.paid[2]+"% of the Alain Delon sold at RM99 or less":"")+(o.hb?" · also holds "+fmt(o.hb)+" pcs Byford BM, not in Total now":"")+" · carton labels print ZON "+o.zon+" LOT "+esc(o.lot)+"</span>";
   if(!L.length)h+='<div class="muted" style="margin-top:6px">No BM 2023 carton. Press + under Family or Adult.</div>';
   L.forEach(function(x){var w=BM23P.breaks(o,x,BM23P.acsOf(L.filter(function(y){return y!==x;})));h+='<div class="ctn"><b>'+x.id+"</b><span>"+x.pcs+" pcs</span><div>"+cont(x)+(w?'<div class="bad small">more than 20 pcs of one colour: '+esc(w)+"</div>":"")+"</div>"+(LOCK[x.id]?'<span class="lock">label printed</span>':'<button data-rm="'+x.id+'">Take out</button>')+"</div>";});
   if(free.length)h+='<div style="margin-top:8px"><select data-add="'+o.code+'"><option value="">Add one exact carton ('+free.length+" free)…</option>"+free.map(function(x){return '<option value="'+x.id+'">'+x.id+" · "+x.pcs+" pcs · "+Object.keys(x.acs).map(function(a){return a+" "+x.acs[a];}).join(" + ")+"</option>";}).join("")+"</select></div>";
@@ -185,38 +210,48 @@ function sub(lab,t){return '<tr class="sub"><td class="o">'+lab+'<span class="a2
 function outletView(){var L=shown(),h='<div class="ctl"><input type="search" id="fq" placeholder="Search outlet code, name, supervisor" value="'+esc(F.q)+'"><select id="fr"><option value="">All regions</option>'+D.regions.map(function(r){return '<option value="'+r+'"'+(F.r===r?" selected":"")+">"+r+" "+esc(D.words[r])+"</option>";}).join("")+"</select>"+
     '<select id="fs"><option value="">All supervisors</option>'+Object.keys(O.reduce(function(m,o){m[o.sup]=1;return m;},{})).sort().map(function(s){return "<option"+(F.s===s?" selected":"")+">"+esc(s)+"</option>";}).join("")+"</select>"+
     '<select id="fg"><option value="">All outlets</option><option value="get"'+(F.g==="get"?" selected":"")+'>Getting BM 2023</option><option value="none"'+(F.g==="none"?" selected":"")+'>Getting none</option></select><label class="small"><input type="checkbox" id="fe"'+(F.em?" checked":"")+"> Show East Malaysia</label></div>";
-  L.sort(function(a,b){var x=val(a,SK.k),y=val(b,SK.k);return (x<y?-1:x>y?1:0)*SK.d||(a.code<b.code?-1:1);});
+  var key_=JSON.stringify([SK,F]);   /* rows stay where they are while he presses + and −; a new sort, filter or search orders them again */
+  if(ORDER&&ORDER.k===key_)L=ORDER.l.map(function(c){return BY[c];});else{L.sort(function(a,b){var x=val(a,SK.k),y=val(b,SK.k);return (x<y?-1:x>y?1:0)*SK.d||(a.code<b.code?-1:1);});ORDER={k:key_,l:L.map(function(o){return o.code;})};}
   h+='<div class="panel box" id="box"><table class="m"><thead><tr>'+COL.map(function(c){return '<th class="'+(c[2]||"")+(SK.k===c[0]?" on":"")+'" data-sort="'+c[0]+'">'+c[1]+(SK.k===c[0]?(SK.d>0?" ▲":" ▼"):"")+"</th>";}).join("")+"</tr></thead><tbody>"+
     L.map(row).join("")+(L.length?sub("Total shown",sum(L)):'<tr><td class="o">No outlet matches.</td></tr>')+"</tbody></table></div>";return h;}
 function waveView(){var opt=O.slice().sort(function(a,b){return a.code<b.code?-1:1;});
   return '<div class="muted small" style="margin:8px 2px">One line per carton, in the order the sorter fills them. The outlet shown is what prints on the carton label when that wave closes.</div>'+D.waves.map(function(w){var L=C.filter(function(x){return x.wave===w.n;}),fr=L.filter(function(x){return !S[x.id];}).length,lk=L.filter(function(x){return LOCK[x.id];}).length;
-    return '<details class="panel wv" data-w="'+w.n+'"'+(WOPEN[w.n]?" open":"")+"><summary>"+w.n+' <span class="muted small">pile '+esc(w.pile)+" · "+L.length+" cartons · "+fmt(L.reduce(function(t,x){return t+x.pcs;},0))+" pcs · "+esc(w.cols.join(", "))+"</span>"+(lk?' <span class="lock">labels printed</span>':fr?' <span class="rc gap">'+fr+" without outlet</span>":"")+"</summary>"+
-      (WOPEN[w.n]?L.map(function(x){return '<div class="ctn"><b>'+x.ch+'</b><span>'+x.pcs+" pcs</span><div>"+cont(x)+"</div>"+(LOCK[x.id]?'<span class="lock">'+esc(LOCK[x.id])+" printed</span>":'<select data-put="'+x.id+'"><option value="">no outlet (WH)</option>'+opt.map(function(o){return "<option"+(S[x.id]===o.code?" selected":"")+">"+o.code+"</option>";}).join("")+"</select>")+"</div>";}).join("")+'<div style="height:8px"></div>':"")+"</details>";}).join("");}
+    return '<details class="panel wv" data-w="'+w.n+'"'+(WOPEN[w.n]?" open":"")+"><summary>"+w.n+' <span class="muted small">pile '+esc(w.pile)+" · "+L.length+" cartons · "+fmt(L.reduce(function(t,x){return t+x.pcs;},0))+" pcs · "+esc(w.cols.join(", "))+"</span>"+(CLOSEDW[w.n]?' <span class="lock">closed, '+lk+" of "+L.length+" labels carry the outlet</span>":fr?' <span class="rc gap">'+fr+" without outlet</span>":"")+"</summary>"+
+      (WOPEN[w.n]?L.map(function(x){return '<div class="ctn"><b>'+x.ch+'</b><span>'+x.pcs+" pcs</span><div>"+cont(x)+"</div>"+(LOCK[x.id]?'<span class="lock">'+esc(LOCK[x.id])+" printed</span>":'<select data-put="'+x.id+'"><option value="">no outlet (WH)</option>'+opt.map(function(o){return '<option value="'+o.code+'"'+(S[x.id]===o.code?" selected":"")+">"+o.code+(o.rg==="EM"?" (East Malaysia)":"")+"</option>";}).join("")+"</select>")+"</div>";}).join("")+'<div style="height:8px"></div>':"")+"</details>";}).join("");}
 function pool(){var m={};C.forEach(function(x){x.sz.forEach(function(z){var e=m[z[0]]=m[z[0]]||{t:0,l:0,c:{}};e.t+=z[3];e.c[z[1]]=1;if(!S[x.id])e.l+=z[3];});});
   return '<div class="panel sx"><table class="p"><tr><th class="l">Code</th><th class="l">What it is</th><th>Colours</th><th>In cartons</th><th>Still free</th><th>Normal price</th><th>Price now</th></tr>'+Object.keys(m).sort().map(function(a){var p=D.price[a]||[];return '<tr><td class="l"><b>'+a+'</b></td><td class="l">'+esc(D.rname[a])+"</td><td>"+Object.keys(m[a].c).length+"</td><td>"+fmt(m[a].t)+"</td><td>"+fmt(m[a].l)+"</td><td>RM"+p[0]+"</td><td><b>RM"+p[1]+"</b></td></tr>";}).join("")+"</table></div>";}
-function hqbar(){var same=HQ&&HQ.t===pack(S),fr=C.filter(function(x){return !S[x.id];}).length,c="",t;
-  if(SAVING)c=/^Saving/.test(SAVING)?"":"bad",t=esc(SAVING);
+function hqbar(){var same=HQ&&hqT()===pack(S),fr=C.filter(function(x){return !S[x.id];}).length,c="",t,busy=/^(Saving|Checking)/.test(SAVING),x="";
+  if(!READ)t="Reading what is saved at HQ…";
+  else if(SAVING)c=busy?"":"bad",t=esc(SAVING);
   else if(HQERR&&!HQ)c="warn",t="Cannot reach the HQ log right now. Your picks stay on this device.";
   else if(!HQ)c="warn",t="Nothing saved to HQ yet: this is "+(EDIT?"your edited copy, only on this device.":"the suggested plan.");
   else if(same)c=HQ.k==="FINAL"?"ok":"",t=(HQ.k==="FINAL"?"<b>FINAL</b>, saved ":"Draft saved ")+esc(HQ.at)+(HQ.k==="FINAL"?". Carton labels print with these outlets.":(FIN?". Labels still print with the FINAL of "+esc(FIN.at)+" until you press Save as FINAL.":". Labels do not use a draft: press Save as FINAL when it is right."));
-  else c="warn",t="You have changes that are not at HQ yet. HQ holds the "+(HQ.k==="FINAL"?"FINAL":"draft")+" of "+esc(HQ.at)+'. <button id="usehq">Drop mine, use HQ</button>';
-  return '<div class="hq '+c+'"><span>'+t+'</span><span style="flex:1"></span><button id="draft"'+(same?" disabled":"")+'>Save draft</button><button class="fin" id="final"'+(same&&HQ.k==="FINAL"?" disabled":"")+">Save as FINAL"+(fr?" ("+fr+" stay in WH)":"")+"</button></div>";}
-function render(){
+  else c=newer()?"bad":"warn",t=(newer()?"<b>HQ has a newer save than the one you started from.</b> Saving yours replaces it ("+differs()+" cartons differ). HQ holds the ":"You have changes that are not at HQ yet. HQ holds the ")+(HQ.k==="FINAL"?"FINAL":"draft")+" of "+esc(HQ.at)+'. <button id="usehq">Drop mine, use HQ</button>';
+  if(READ&&HQERR&&HQ)x+='<div class="small bad">Cannot reach the HQ log right now: this is what it held at the last good read.</div>';
+  var g=Object.keys(GONE);if(g.length&&!EDIT)x+='<div class="small bad">Not on the page any more: '+g.map(function(o){return esc(o)+" ("+GONE[o].length+" cartons)";}).join(", ")+". Those cartons have no outlet now: give them one and save again.</div>";
+  var hs=HQ?unpack(HQ.t):{},ud=Object.keys(LOCK).filter(function(i){return UNDONE.indexOf(i)>=0||(HQ&&hs[i]!==LOCK[i]&&BY[LOCK[i]]);}).sort();
+  if(ud.length)x+='<div class="small bad">Label already printed, so it cannot move: '+ud.map(function(i){return i+" stays at "+esc(LOCK[i]);}).join(", ")+".</div>";
+  var rp={};C.forEach(function(y){if(S[y.id]&&CLOSEDW[y.wave]&&!LOCK[y.id])rp[y.wave]=(rp[y.wave]||0)+1;});rp=Object.keys(rp).sort().map(function(w){return w+" ("+rp[w]+" cartons)";});
+  if(rp.length)x+='<div class="small bad">Closed before the outlet was FINAL, so the labels are blank: '+rp.join(", ")+". Save as FINAL, then ask Claude to reprint "+(rp.length>1?"them":"it")+".</div>";
+  return '<div class="hq '+c+'"><span>'+t+x+'</span><span style="flex:1"></span><button id="draft"'+(same||!READ||busy?" disabled":"")+'>Save draft</button><button class="fin" id="final"'+(!READ||busy||same&&HQ.k==="FINAL"?" disabled":"")+">Save as FINAL"+(fr?" ("+fr+" stay in WH)":"")+"</button></div>";}
+function render(){PEND=false;var ae=document.activeElement,cur=ae&&ae.id==="fq"?[ae.selectionStart,ae.selectionEnd]:null;
   var bx=$("#box"),sc=bx?[bx.scrollTop,bx.scrollLeft]:null,how=$("#how"),ho=how?how.open:true,all=sum(O),fr=C.filter(function(x){return !S[x.id];}),fp=fr.reduce(function(t,x){return t+x.pcs;},0),tp=C.reduce(function(t,x){return t+x.pcs;},0),gn=O.filter(function(o){return hold(o).length;}).length,lk=Object.keys(LOCK).length;
   var h="<h1>BM 2023: which outlet gets which carton</h1><div class=\"muted small\">"+C.length+" sorter cartons, "+fmt(tp)+" pcs, all Alain Delon. Sort 1 found almost nothing older than 2023 (5 pcs). Built "+esc(D.built)+".</div>"+
    '<details class="panel how" id="how"'+(ho?" open":"")+"><summary>How to read this</summary><ul><li>Press <b>+ / −</b> to give an outlet more or fewer cartons (about 30 pcs each). <b>Family</b> = slim fit BM with kids sizes. <b>Adult</b> = reg fit, slim Johor and kurta. The page picks the carton; other outlets never move.</li>"+
    "<li>Tap an outlet to see its exact cartons, colours and sizes, take one out or add one. <b>By wave</b> shows the same plan carton by carton.</li>"+
-   '<li>Ranges: <span class="rc has">SBM</span> has it already, <span class="rc add">SBM</span> BM 2023 brings it, <span class="rc gap">SBM</span> missing. SBM slim fit BM, RBM reg fit BM, SJH slim fit Johor, KUR kurta.</li>'+
-   "<li><b>Total now</b> = BM 2027 new sets + BM 2026 + BM 2025 + BM 2024 as sorted + BM on the counter (6 Nov). <b>Cover</b> = total ÷ BM sold in Raya 2026. <b>Avg RM paid</b> = what customers paid for an adult BM in Raya 2026. Yellow = you changed it from the suggestion.</li>"+
-   "<li>Suggested plan: same cover for every door, max 12 cartons at the biggest, 2 or none elsewhere, no more than 20 pcs of one colour per door (40 at doors that sold 400+), kids to doors that sell kids. East Malaysia gets none.</li>"+
+   '<li>Ranges: <span class="rc has">SBM</span> has it already, <span class="rc add">SBM</span> BM 2023 brings it, <span class="rc gap">SBM</span> missing (what is on the counter is not counted here). SBM slim fit BM, RBM reg fit BM, SJH slim fit Johor, KUR kurta.</li>'+
+   "<li>All numbers are <b>Alain Delon only</b>, like these cartons; Byford is shown beside it where the door sold it. <b>Total now</b> = BM 2027 new sets + BM 2026 + BM 2025 + BM 2024 as sorted + BM on the counter (6 Nov). <b>Cover</b> = total ÷ BM sold in Raya 2026. <b>Avg RM paid</b> = what customers paid for an adult Alain Delon BM in Raya 2026. Yellow = you changed it from the suggestion.</li>"+
+   "<li><b>Suggested plan</b>: fills doors up to about "+D.k.toFixed(1)+" x sold, but at most 12 cartons at doors that sold 400+, 8 at 200+, 5 below that, at least 2 or none, and no door past 2 x what it was sent for Raya 2026. Max 20 pcs of one colour per door (40 at doors that sold 400+). Kids go to doors that sell kids. None: East Malaysia, doors that sold under 40, and the 4 doors left at 0 in the BM 2024 plan.</li>"+
    "<li><b>Save as FINAL</b> makes the carton labels print with outlet, address and LOT when each wave closes. A wave that closes before that gets the old label with a blank outlet.</li></ul></details>"+hqbar()+
    '<div class="stats"><div class="stat '+(fr.length?"warn":"ok")+'">Placed <b>'+(C.length-fr.length)+"</b> of "+C.length+' cartons<span class="ak">'+(fr.length?fmt(fp)+" pcs still free, stay in WH":"all "+fmt(tp)+" pcs placed")+'</span></div><div class="stat">Outlets getting BM 2023 <b>'+gn+'</b><span class="ak">of '+O.length+' open AD doors</span></div>'+
    '<div class="stat">Raya total <b>'+fmt(all.have+all.pcs)+'</b> pcs<span class="ak">cover '+x1(all.have/all.sold)+" → "+x1((all.have+all.pcs)/all.sold)+' x sold</span></div><div class="stat">Price now <b>RM99</b><span class="ak">kurta RM79, kids RM79</span></div>'+(lk?'<div class="stat ok">Labels printed <b>'+lk+'</b><span class="ak">cannot move any more</span></div>':"")+"</div>"+pool()+
    '<div class="ctl"><button data-v="o" class="'+(VIEW==="o"?"pri":"")+'">By outlet</button><button data-v="w" class="'+(VIEW==="w"?"pri":"")+'">By wave</button><span style="flex:1"></span><button id="undo"'+(UNDO.length?"":" disabled")+'>Undo</button><button id="sug">Back to suggestion</button><button id="clr">Clear all</button><button id="copy">Copy for group</button><button id="csv">CSV</button></div>'+
    (VIEW==="o"?outletView():waveView())+'<div class="panel" id="outp" style="display:none;padding:10px"><b>Copy this</b><textarea id="ta" rows="10" readonly></textarea></div>';
   $("#app").innerHTML=h;bx=$("#box");if(bx&&sc){bx.scrollTop=sc[0];bx.scrollLeft=sc[1];}
+  if(cur){var fq=$("#fq");if(fq){fq.focus();fq.setSelectionRange(cur[0],cur[1]);}}
 }
-function lockIn(){Object.keys(LOCK).forEach(function(i){S[i]=LOCK[i];});}
+function lockIn(){withLock(S);}
+document.addEventListener("focusout",function(){if(PEND)setTimeout(function(){if(PEND)bgRender();},400);});
 function dl(name,rows){var b=new Blob(["\ufeff"+rows.map(function(r){return r.map(function(v){return '"'+String(v==null?"":v).replace(/"/g,'""')+'"';}).join(",");}).join("\r\n")],{type:"text/csv"}),a=document.createElement("a");a.href=URL.createObjectURL(b);a.download=name;a.click();}
 document.addEventListener("click",function(e){var t=e.target,b=t.closest&&t.closest("button");
   if(b&&b.disabled)return;
@@ -224,12 +259,11 @@ document.addEventListener("click",function(e){var t=e.target,b=t.closest&&t.clos
     if(d.up||d.dn){var p=(d.up||d.dn).split("|");(d.up?plus:minus)(BY[p[0]],p[1]);return;}
     if(d.rm){move(function(){S[d.rm]="";});return;}
     if(d.v){VIEW=d.v;render();return;}
-    if(b.id==="undo"){S=unpack(UNDO.pop());lockIn();EDIT=true;keep();render();return;}
+    if(b.id==="undo"){if(!EDIT)FROM=key(HQ);S=unpack(UNDO.pop());lockIn();EDIT=true;keep();render();return;}
     if(b.id==="sug"){if(confirm("Put every carton back to the suggested plan?"))move(function(){S=Object.assign({},BASE);lockIn();});return;}
     if(b.id==="clr"){if(confirm("Take every carton out of every outlet?"))move(function(){C.forEach(function(x){S[x.id]="";});lockIn();});return;}
-    if(b.id==="usehq"){if(confirm("Drop the changes on this device and use what HQ has?")){UNDO.push(pack(S));S=unpack(HQ.t);lockIn();EDIT=false;keep();render();}return;}
-    if(b.id==="draft"){saveHQ("DRAFT");return;}
-    if(b.id==="final"){var fr=C.filter(function(x){return !S[x.id];}).length;if(confirm("Save as FINAL?\n\n"+(C.length-fr)+" cartons go to "+O.filter(function(o){return hold(o).length;}).length+" outlets"+(fr?", "+fr+" stay in WH":"")+".\nFrom now on carton labels print with these outlets. You can still change waves that are not closed and press this again."))saveHQ("FINAL");return;}
+    if(b.id==="usehq"){if(confirm("Drop the changes on this device and use what HQ has?")){UNDO.push(pack(S));S=unpack(HQ.t);lockIn();EDIT=false;FROM=key(HQ);UNDONE=[];keep();render();}return;}
+    if(b.id==="draft"||b.id==="final"){askSave(b.id==="final"?"FINAL":"DRAFT");return;}
     if(b.id==="copy"){var x="BM23ALLOC "+D.ver+"\n"+pack(S);$("#outp").style.display="";$("#ta").value=x;$("#ta").select();$("#outp").scrollIntoView({block:"nearest"});(navigator.clipboard?navigator.clipboard.writeText(x):Promise.reject()).then(function(){b.textContent="Copied";},function(){try{document.execCommand("copy");}catch(err){}});return;}
     if(b.id==="csv"){var rows=[["Carton","Wave","Chute","Outlet","LOT","Pcs","Adult","Kids","Art-cols"]];C.forEach(function(x){var o=BY[S[x.id]];rows.push([x.id,x.wave,x.ch,S[x.id]||"WH",o?o.lot:"",x.pcs,x.A,x.K,Object.keys(x.acs).map(function(a){return a+" "+x.acs[a];}).join(" + ")]);});
       rows.push([]);rows.push(["Outlet","Name","LOT","Sold Raya 26","Total now","Family ctn","Adult ctn","BM 2023 pcs","Raya total"]);O.forEach(function(o){var g=G(o);rows.push([o.code,o.name,o.lot,o.sold,o.have,g.F,g.A,g.pcs,o.have+g.pcs]);});dl("BM2023 carton to outlet.csv",rows);return;}
