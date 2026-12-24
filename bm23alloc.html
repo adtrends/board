@@ -109,7 +109,7 @@ if(typeof module!=="undefined")module.exports=BM23P;
 (function(){
 "use strict";
 var D,KEYHEX,STORE,VIEW="o",OPEN={},WOPEN={},SK={k:"sold",d:-1},F={q:"",r:"",s:"",g:"",em:false},O=[],BY={},C=[],CX={},S={},BASE={},LOCK={},UNDO=[],HQ=null,FIN=null,HQERR=false,SAVING="",EDIT=false,
-  READ=false,FROM="",SEQ=0,SEEN=0,SAVES=0,SENT=null,ORDER=null,CLOSEDW={},UNDONE=[],GONE={},PEND=false,PID="",SUGG="";   /* FROM = the HQ save these edits started from, SUGG = the suggestion they started from */
+  READ=false,FROM="",SEQ=0,SEEN=0,SAVES=0,SENT=null,ORDER=null,CLOSEDW={},UNDONE=[],GONE={},PEND=false,PID="",SUGG="",TOUCH=false;   /* FROM = the HQ save these edits started from, SUGG = the suggestion they started from */
 var SHEET="https://docs.google.com/spreadsheets/d/1iDooagNQXRBkeoj5U0U9BcgvF-FuhSx79ovvsnqw-rs/gviz/tq?tqx=out:csv&tq="+encodeURIComponent("select A,B where B contains 'BM23ALLOC'");
 var FORM="https://docs.google.com/forms/d/e/1FAIpQLScYDGCsuTz5QLuMjONq_6gfQXFx0hUB3bVL_WbiRG6W3AalNg/formResponse",FIELD="entry.1287064873";
 var R4=["SBM","RBM","SJH","KUR"],RN={SBM:"slim fit BM",RBM:"reg fit BM",SJH:"slim fit Johor",KUR:"kurta (top only)"},MISS=24;
@@ -128,10 +128,11 @@ function boot(){
   O=D.o;O.forEach(function(o){BY[o.code]=o;});C=D.c;C.forEach(function(x){CX[x.id]=x;});
   C.forEach(function(x){BASE[x.id]=D.plan[x.id]||"";});S=Object.assign({},BASE);
   STORE="bm23alloc1:"+D.ver;PID=SUGG=hash(pack(BASE));
-  try{var j=JSON.parse(localStorage.getItem(STORE)||"null");if(j&&j.e&&typeof j.t==="string"){S=unpack(j.t);EDIT=true;FROM=j.f||"";SUGG=j.b||(j.f===undefined?"old":PID);}   /* only his own edits come back: an untouched copy must never hide a newer suggestion */}catch(e){}
+  try{var j=JSON.parse(localStorage.getItem(STORE)||"null");if(j&&(j.e||j.h)&&typeof j.t==="string"){S=unpack(j.t);EDIT=TOUCH=!!j.e;FROM=j.f||"";SUGG=j.b||(j.f===undefined?"old":PID);}   /* his own edits, or what HQ held at the last read (h), until HQ is read again; an untouched suggestion never comes back: it would hide a newer one */}catch(e){}
   if(window.__DOC)READ=true;render();fetchHQ();setInterval(fetchHQ,60000);
 }
-function keep(){try{localStorage.setItem(STORE,JSON.stringify({t:pack(S),e:EDIT,f:FROM,b:SUGG}));}catch(e){}}
+function keep(){try{if(!EDIT&&!TOUCH){var o=JSON.parse(localStorage.getItem(STORE)||"null");if(o&&o.e)return;}   /* edits made in another tab of this device stay */
+  localStorage.setItem(STORE,JSON.stringify({t:pack(S),e:EDIT,f:FROM,b:SUGG,h:HQ?1:0}));if(!EDIT)TOUCH=false;}catch(e){}}
 /* ---------- HQ log: DRAFT / FINAL rows from this page, PRINTED rows from the label script (n=0 = that wave closed with blank labels) ---------- */
 var TESTROWS=20261224174000;   /* our own label tests wrote "wave closed" rows to the HQ log on 24 Dec up to 17:36, before any BM 2023 wave had closed: those are ignored */
 function ts(a){var m=/(\d+)\/(\d+)\/(\d+)\D+(\d+):(\d+):(\d+)/.exec(a);return m?((((+m[3]*100+ +m[1])*100+ +m[2])*100+ +m[4])*100+ +m[5])*100+ +m[6]:0;}
@@ -150,17 +151,18 @@ function fetchHQ(){if(window.__DOC)return Promise.resolve();var my=++SEQ,ac=new 
     rowsOf(t.replace(/\r/g,"")).forEach(function(r){var ids=idsOf(r.t);if(Object.keys(ids).length!==r.n)return;   /* cut row = ignored */
       if(r.k==="PRINTED"){cw[r.w]=1;Object.keys(ids).forEach(function(i){lk[i]=ids[i];});}else{last={at:r.at,k:r.k,t:r.t};if(r.k==="FINAL")fin=last;}});
     var was=JSON.stringify([HQ,LOCK,CLOSEDW]);if(!SENT&&pre===(HQ?hqT():pack(withLock(Object.assign({},BASE)))))EDIT=false;   /* moved and undone = no change of his own */
+    if(key(last)!==key(HQ)&&/^No/.test(SAVING))SAVING="";   /* "Not saved / Not confirmed" is about an older state of HQ */
     HQ=last;FIN=fin;LOCK=lk;CLOSEDW=cw;GONE={};if(last){var g=idsOf(last.t);Object.keys(g).forEach(function(i){if(!BY[g[i]]&&!lk[i])(GONE[g[i]]=GONE[g[i]]||[]).push(i);});}
     if(!EDIT)S=last?unpack(last.t):Object.assign({},BASE);
     if(EDIT)Object.keys(LOCK).forEach(function(i){if(S[i]!==LOCK[i])UNDONE.push(i);});withLock(S);
-    if(SENT&&last&&last.k===SENT.k&&last.t===SENT.t){SENT=null;SAVING="";FROM=key(last);UNDO.forEach(function(u){u[1]=FROM;});if(pack(S)===hqT())EDIT=false;e=true;}
+    if(SENT&&last&&last.k===SENT.k&&last.t===SENT.t){SENT=null;SAVING="";var f0=FROM;FROM=key(last);UNDO.forEach(function(u){if(u[1]===f0)u[1]=FROM;});if(pack(S)===hqT())EDIT=false;e=true;}
     if(!EDIT&&pack(S)!==pre)UNDO=[];   /* the screen now shows a save from another device: Undo must not bring back the plan from before it */
     keep();if(e||pre!==pack(S)||was!==JSON.stringify([HQ,LOCK,CLOSEDW]))bgRender();
   }).catch(function(){clearTimeout(tm);if(my<SEEN)return;if(!HQERR||!READ){HQERR=READ=true;bgRender();}});}
 function newer(){return !!(HQ&&EDIT&&key(HQ)!==FROM&&pack(S)!==hqT());}
 function differs(){var h=withLock(unpack(HQ.t));return C.filter(function(x){return S[x.id]!==h[x.id];}).length;}
-function askSave(kind){var was=pack(S);SAVING="Checking the HQ log…";render();fetchHQ().then(function(){SAVING="";render();var fr=C.filter(function(x){return !S[x.id];}).length,q=[];
-  if(HQ&&HQ.k===kind&&pack(S)===hqT())return;
+function askSave(kind){var was=PEND?null:pack(S);SAVING="Checking the HQ log…";render();fetchHQ().then(function(){SAVING="";render();var fr=C.filter(function(x){return !S[x.id];}).length,q=[];
+  if(HQ&&(HQ.k===kind||kind==="DRAFT")&&pack(S)===hqT())return;
   if(!EDIT&&pack(S)!==was){SAVING="Not saved yet: HQ had a newer save, and it is on the screen now. Check it, then press again.";render();return;}
   if(HQERR)q.push("The HQ log cannot be read right now, so a newer save by someone else would not show here.");
   if(newer())q.push("HQ has a NEWER save ("+(HQ.k==="FINAL"?"FINAL":"draft")+" of "+HQ.at+") than the one you started from. Saving replaces it: "+differs()+" cartons differ.");
@@ -173,7 +175,7 @@ function saveHQ(kind){var t=pack(S),n=C.filter(function(x){return S[x.id];}).len
   fetch(FORM,{method:"POST",mode:"no-cors",body:b}).then(function(){setTimeout(look,1500);},function(){if(mine!==SAVES)return;SENT=null;SAVING="No internet: NOT saved. Your picks are kept on this device; press it again later.";render();});}
 /* ---------- moves ---------- */
 function ready(){if(READ)return true;alert("One second, still reading what is saved at HQ.");render();return false;}
-function move(fn){if(!ready())return;UNDO.push([pack(S),EDIT?FROM:key(HQ),EDIT?SUGG:PID]);if(UNDO.length>60)UNDO.shift();if(!EDIT){FROM=key(HQ);SUGG=PID;}fn();EDIT=true;UNDONE=[];if(!/^(Saving|Checking)/.test(SAVING))SAVING="";keep();render();}
+function move(fn){if(!ready())return;UNDO.push([pack(S),EDIT?FROM:key(HQ),EDIT?SUGG:PID]);if(UNDO.length>60)UNDO.shift();if(!EDIT){FROM=key(HQ);SUGG=PID;}fn();EDIT=TOUCH=true;UNDONE=[];if(!/^(Saving|Checking)/.test(SAVING))SAVING="";keep();render();}
 /* a closed wave has its label already: without an outlet on it when the FINAL came later */
 function emOk(o){return !(o.rg==="EM"&&!hold(o).length)||confirm(o.code+" is East Malaysia: old season normally does not go there because it cannot be returned. Add anyway?");}
 function shutOk(x){return !CLOSEDW[x.wave]||confirm(x.wave+" is already closed and the label on "+x.id+" has no outlet. It needs a reprint after you save. Give it an outlet anyway?");}
@@ -228,7 +230,7 @@ function pool(){var m={};C.forEach(function(x){x.sz.forEach(function(z){var e=m[
 function hqbar(){var same=HQ&&hqT()===pack(S),fr=C.filter(function(x){return !S[x.id];}).length,c="",t,busy=/^(Saving|Checking)/.test(SAVING),x="";
   if(!READ)t="Reading what is saved at HQ…";
   else if(SAVING)c=busy?"":"bad",t=esc(SAVING);
-  else if(HQERR&&!HQ)c="warn",t="Cannot reach the HQ log right now. Your picks stay on this device.";
+  else if(HQERR&&!HQ)c="warn",t="Cannot reach the HQ log right now. "+(EDIT?"Your picks stay on this device.":"This screen may not be what HQ holds: wait until it can be read before you save.");
   else if(!HQ)c="warn",t="Nothing saved to HQ yet: this is "+(EDIT?"your edited copy, only on this device.":"the suggested plan.");
   else if(same)c=HQ.k==="FINAL"?"ok":"",t=(HQ.k==="FINAL"?"<b>FINAL</b>, saved ":"Draft saved ")+esc(HQ.at)+(HQ.k==="FINAL"?". Carton labels print with these outlets.":(FIN?". Labels still print with the FINAL of "+esc(FIN.at)+" until you press Save as FINAL.":". Labels do not use a draft: press Save as FINAL when it is right."));
   else c=newer()?"bad":"warn",t=(newer()?"<b>HQ has a newer save than the one you started from.</b> Saving yours replaces it ("+differs()+" cartons differ). HQ holds the ":"You have changes that are not at HQ yet. HQ holds the ")+(HQ.k==="FINAL"?"FINAL":"draft")+" of "+esc(HQ.at)+'. <button id="usehq">Drop mine, use HQ</button>';
@@ -265,10 +267,10 @@ document.addEventListener("click",function(e){var t=e.target,b=t.closest&&t.clos
     if(d.up||d.dn){var p=(d.up||d.dn).split("|");(d.up?plus:minus)(BY[p[0]],p[1]);return;}
     if(d.rm){move(function(){S[d.rm]="";});return;}
     if(d.v){VIEW=d.v;render();return;}
-    if(b.id==="undo"){var u=UNDO.pop();S=unpack(u[0]);FROM=u[1];SUGG=u[2];lockIn();EDIT=true;keep();render();return;}
+    if(b.id==="undo"){var u=UNDO.pop();if(!u){render();return;}S=unpack(u[0]);FROM=u[1];SUGG=u[2];lockIn();EDIT=TOUCH=true;keep();render();return;}
     if(b.id==="sug"){if(confirm("Put every carton back to the suggested plan?"))move(function(){S=Object.assign({},BASE);lockIn();SUGG=PID;});render();return;}
-    if(b.id==="clr"){if(confirm("Take every carton out of every outlet?"))move(function(){C.forEach(function(x){S[x.id]="";});lockIn();});return;}
-    if(b.id==="usehq"){if(confirm("Drop the changes on this device and use what HQ has?")){UNDO.push([pack(S),FROM,SUGG]);S=unpack(HQ.t);lockIn();EDIT=false;FROM=key(HQ);UNDONE=[];keep();render();}return;}
+    if(b.id==="clr"){if(confirm("Take every carton out of every outlet?"))move(function(){C.forEach(function(x){S[x.id]="";});lockIn();SUGG=PID;});return;}
+    if(b.id==="usehq"){if(confirm("Drop the changes on this device and use what HQ has?")){UNDO.push([pack(S),FROM,SUGG]);S=unpack(HQ.t);lockIn();EDIT=false;TOUCH=true;FROM=key(HQ);UNDONE=[];keep();render();}return;}
     if(b.id==="draft"||b.id==="final"){askSave(b.id==="final"?"FINAL":"DRAFT");return;}
     if(b.id==="copy"){var x="BM23ALLOC "+D.ver+"\n"+pack(S);$("#outp").style.display="";$("#ta").value=x;$("#ta").select();$("#outp").scrollIntoView({block:"nearest"});(navigator.clipboard?navigator.clipboard.writeText(x):Promise.reject()).then(function(){b.textContent="Copied";},function(){try{document.execCommand("copy");}catch(err){}});return;}
     if(b.id==="csv"){var rows=[["Carton","Wave","Chute","Outlet","LOT","Pcs","Adult","Kids","Art-cols"]];C.forEach(function(x){var o=BY[S[x.id]];rows.push([x.id,x.wave,x.ch,S[x.id]||"WH",o?o.lot:"",x.pcs,x.A,x.K,Object.keys(x.acs).map(function(a){return a+" "+x.acs[a];}).join(" + ")]);});
