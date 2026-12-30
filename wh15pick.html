@@ -47,6 +47,7 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
 #foot{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:9px 12px;display:flex;gap:8px;align-items:center;z-index:6}
 #foot .st{flex:1;font-size:13px}
 .msg{padding:30px 16px;text-align:center;color:var(--mute)}
+.ctl{display:flex;flex-direction:column;gap:6px;flex:none}.ctr{display:flex;align-items:center;justify-content:center}.allb{border:0;border-radius:10px;background:var(--ok);color:#fff;font-size:16px;font-weight:700;padding:10px 12px;min-height:44px}.allb.undo{background:transparent;color:var(--mute);font-weight:400;font-size:14px;padding:4px;min-height:32px}
 </style>
 <!--DOC-->
 <header><h1 id="ttl">WH15 Pick</h1><button id="back" hidden>&larr; Senarai</button></header>
@@ -73,7 +74,11 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     }).catch(function(){try{var c=localStorage.getItem(ck);if(c){D=JSON.parse(c);return start();}}catch(e){}app.innerHTML='<div class="msg">Tidak dapat buka senarai. Semak internet dan cuba lagi.</div>';});
   }
   var DEV=localStorage.getItem('wh15pick-dev');if(!DEV){DEV=Math.random().toString(36).slice(2,8);localStorage.setItem('wh15pick-dev',DEV);}
-  function skey(p){return 'wh15pick:'+D.run+':'+p.pi;}
+  // a split PI comes as 2+ entries with the same pi and a part letter p.sec (A, B); each part has its own count
+  function skey(p){return 'wh15pick:'+D.run+':'+p.pi+(p.sec?':'+p.sec:'');}
+  function nameOf(p){return p.pi+(p.sec?' BAHAGIAN '+p.sec:'');}
+  function mine(p){return localStorage.getItem('wh15pick-sec:'+D.run+':'+p.pi)||'';}
+  function range(p){var b=p.lines.filter(function(l){return l.b[0];}).map(function(l){return short(l.b[0][0]);});return b.length?b[0]+' \u2192 '+b[b.length-1]:'';}
   // state per PI: q = {sku: {binId: qty}}, sent = ISO of last successful send, sentSig = what was sent
   function getS(p){var m=memS[skey(p)];if(m)return JSON.parse(JSON.stringify(m));try{return JSON.parse(localStorage.getItem(skey(p)))||{q:{}};}catch(e){return {q:{}};}}
   var memS={};
@@ -87,12 +92,13 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   function legend(){
     return '<details class="card legend"><summary>Cara guna (baca dulu)</summary><ul>'+
       '<li><b>Scan</b> barcode setiap helai: guna scanner, atau tekan <b>&#128247; Kamera</b> dan halakan kamera telefon ke barcode (atau tekan <b>+</b>). Kiraan naik pada baris itu.</li>'+
+      '<li><b>&#10003; Semua</b>: kira helai dulu, kemudian tekan sekali untuk satu baris penuh. Butang ini tidak semak barcode, jadi pastikan warna dan saiz betul.</li>'+
       '<li>Senarai ikut <b>bin</b>, jalan dari atas ke bawah. Kod bin = tempat ambil.</li>'+
       '<li><span class="sw" style="background:#fff"></span>belum ambil &nbsp;<span class="sw" style="background:#fff1dc"></span>separuh &nbsp;<span class="sw" style="background:#e5f5ec"></span>cukup</li>'+
       '<li><b>1 bin sahaja:</b> tak perlu scan bin. Terus scan barang.</li>'+
       '<li><b>SCAN BIN DULU</b> (label kuning): barang ada di 2 bin atau lebih. Scan QR bin tempat anda ambil, baru scan barang. Tukar bin = scan QR bin baru.</li>'+
       '<li>QR bin rosak: taip kod bin (contoh 2C-04-1-2) dalam kotak scan, tekan Enter.</li>'+
-      '<li><b>1 senarai = 1 orang.</b> Kiraan tidak dikongsi antara terminal.</li>'+
+      '<li><b>1 senarai = 1 orang.</b> Kiraan tidak dikongsi antara terminal. Ada <b>BAHAGIAN A / B</b>? 1 orang ambil A, 1 orang ambil B.</li>'+
       '<li>Barang <b>tiada / tak cukup</b> di bin: biarkan, HQ akan nampak baki.</li>'+
       '<li>Kiraan dihantar ke HQ sendiri bila ada internet. Tekan <b>Hantar ke HQ</b> bila habis.</li>'+
       '<li><b>PENTING:</b> PI yang dipick di sini <b>JANGAN</b> simpan juga di handheld iDCP (kiraan jadi dua kali). HQ masukkan ke iDCP.</li>'+
@@ -102,8 +108,8 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     cur=null;ttl.textContent='WH15 Pick';backB.hidden=true;foot.hidden=false;
     var h=(D.demo?'<div class="card" style="background:#ffd54a;font-weight:800">CUBAAN SAHAJA. iDCP tidak berubah.'+(D.tag?' Kiraan dihantar ke HQ untuk semakan. Lepas habis, letak balik semua barang ke bin asal.':'')+'</div>':'')+legend();
     D.pis.forEach(function(p,i){var t=tot(p),n=need(p);
-      h+='<div class="card pi" data-i="'+i+'"><div class="wv">'+esc(p.w||'-')+'</div><div class="nm">'+esc(p.pi)+' <span class="mute">'+esc(p.ag||'')+'</span>'+
-        '<div class="mute">Sini: '+t+' / '+n+' helai &middot; '+p.lines.length+' baris'+(p.done?' &middot; iDCP dah simpan '+p.done:'')+'</div>'+
+      h+='<div class="card pi" data-i="'+i+'"><div class="wv">'+esc(p.w||'-')+(p.sec?' '+esc(p.sec):'')+'</div><div class="nm">'+esc(nameOf(p))+(p.sec&&mine(p)===p.sec?' &#9989;':'')+' <span class="mute">'+esc(p.ag||'')+'</span>'+
+        '<div class="mute">Sini: '+t+' / '+n+' helai &middot; '+p.lines.length+' baris'+(p.sec?'<br>Bin '+esc(range(p)):'')+(p.done?' &middot; iDCP dah simpan '+p.done:'')+'</div>'+
         '<div class="prog"><i style="width:'+(n?Math.round(100*t/n):0)+'%"></i></div></div></div>';});
     app.innerHTML=h;
     [].forEach.call(app.querySelectorAll('.pi'),function(e){e.onclick=function(){open(D.pis[+e.dataset.i]);};});
@@ -111,7 +117,11 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   }
   var hideDone=false;
   function open(p){
-    cur=p;act=null;ttl.textContent=D.demo?'CUBAAN '+(p.w||p.pi):(p.w?p.w+' ':'')+p.pi;backB.hidden=false;foot.hidden=false;
+    if(p.sec){var m=mine(p);
+      if(m&&m!==p.sec&&!confirm('Peranti ini sedang buat BAHAGIAN '+m+'.\nBetul nak buka BAHAGIAN '+p.sec+'? Pastikan tiada orang lain buat bahagian ini.'))return false;
+      if(!m&&!confirm('Anda ambil BAHAGIAN '+p.sec+' ('+range(p)+')?\n1 bahagian = 1 orang sahaja.'))return false;
+      try{localStorage.setItem('wh15pick-sec:'+D.run+':'+p.pi,p.sec);}catch(e){}}
+    cur=p;act=null;ttl.textContent=D.demo?'CUBAAN '+(p.w||p.pi)+(p.sec?' '+p.sec:''):(p.w?p.w+' ':'')+p.pi+(p.sec?' - '+p.sec:'');backB.hidden=false;foot.hidden=false;
     app.innerHTML='<div id="bar"><div class="row"><input id="scanin" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="Scan barcode di sini" style="flex:1"><button class="btn" id="camB" style="margin-left:6px;font-size:18px;padding:10px 12px">&#128247; Kamera</button></div><div id="flash"></div><div id="act" style="display:none;margin-top:6px;background:#111827;color:#fff;border-radius:8px;padding:7px 10px;font-weight:700"></div><div class="mute" id="dbg"></div>'+
       '<div class="row" style="margin-top:6px"><span class="mute" id="pt" style="flex:1"></span><button class="btn" id="hd"></button></div></div><div id="lines"></div>';
     var inp=document.getElementById('scanin');
@@ -147,12 +157,26 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
         l.b.forEach(function(b){var t=(s.q[l.k]||{})[b[1]]||0;chips+='<span class="chip'+(act&&b[1]==act[1]?' on':'')+'">'+esc(short(b[0]))+' (ada '+b[2]+(t?', ambil '+t:'')+')</span>';});}
       h+='<div class="ln'+(g>=l.n?' done':g>0?' part':'')+'" id="l'+i+'"><div class="info"><div class="sku">'+esc(l.k)+'</div>'+
         '<div class="mute">'+esc(l.c)+' &middot; '+esc(l.s)+'</div>'+(chips?'<div>'+chips+'</div>':'')+'</div>'+
-        '<button class="qb" data-i="'+i+'" data-d="-1">&minus;</button><div class="cnt">'+g+'/'+l.n+'</div><button class="qb" data-i="'+i+'" data-d="1">+</button></div>';
+        '<div class="ctl"><div class="ctr"><button class="qb" data-i="'+i+'" data-d="-1">&minus;</button><div class="cnt">'+g+'/'+l.n+'</div><button class="qb" data-i="'+i+'" data-d="1">+</button></div>'+
+        (g<l.n?'<button class="allb" data-i="'+i+'">&#10003; Semua '+(l.n-g)+'</button>':'<button class="allb undo" data-i="'+i+'" data-u="1">Batal</button>')+'</div></div>';
     });
     var el=document.getElementById('lines');el.innerHTML=h||'<div class="msg">Semua cukup. Tekan Hantar ke HQ.</div>';
     [].forEach.call(el.querySelectorAll('.qb'),function(b){b.onclick=function(){add(p.lines[+b.dataset.i],+b.dataset.d,true);};});
+    [].forEach.call(el.querySelectorAll('.allb'),function(b){b.onclick=function(){var l=p.lines[+b.dataset.i];b.dataset.u?clearLine(l):fill(l);};});
     status();
   }
+  // "Semua" (Tze 30 Dec 2026): the rest of the line in one tap. Same bin rule as a scan, never over the need or over the bin's balance.
+  function fill(l){
+    var p=cur,s=getS(p),r=l.n-got(s,l),b=String(binOf(l)),part=false;if(r<=0)return;
+    if(b==='0'){add(l,1,true);return;}   // shows SCAN BIN DULU
+    if(l.b.length>1){var room=bal(l,b)-((s.q[l.k]||{})[b]||0);if(room<=0){add(l,1,true);return;}if(room<r){r=room;part=true;}}
+    if(act&&l.b.length&&!has(l,act[1]))setAct(null);
+    if(act&&b===String(act[1]))act[2]=l.k;
+    s.q[l.k]=s.q[l.k]||{};s.q[l.k][b]=(s.q[l.k][b]||0)+r;s.ch=true;putS(p,s);dirty[p.pi]=1;
+    var g=got(s,l);flash(l.k+'  '+g+'/'+l.n+'  @ '+binCode(l,+b)+(part?' - bin ini habis, baki di bin lain':''),part?'f-warn':'f-ok');beep(!part);draw();refocus();
+  }
+  function clearLine(l){var p=cur,s=getS(p);if(!confirm('Kosongkan kiraan '+l.k+' ('+got(s,l)+' helai)?'))return;
+    delete s.q[l.k];s.ch=true;putS(p,s);dirty[p.pi]=1;draw();refocus();}
   function flash(t,c){var f=document.getElementById('flash');if(!f)return;f.className=c;f.textContent=t;f.style.display='block';clearTimeout(flash.t);flash.t=setTimeout(function(){f.style.display='none';},2500);}
   function beep(ok){try{var a=new (window.AudioContext||window.webkitAudioContext)(),o=a.createOscillator();o.frequency.value=ok?880:220;o.connect(a.destination);o.start();setTimeout(function(){o.stop();a.close();},ok?90:400);}catch(e){}}
   function add(l,d,manual){
@@ -181,13 +205,15 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
     if(!cur&&bn){beep(false);alert('Pilih PI dulu, kemudian scan bin.');return;}
     if(!cur){var hasIt=function(p){return p.lines.some(function(l){return match(l,code);});};
       var ps=D.pis.filter(hasIt);
-      if(ps.length===1){open(ps[0]);return scan(code);}
-      beep(false);alert(ps.length?'Barcode ada dalam '+ps.map(function(p){return p.pi;}).join(', ')+' - pilih PI dulu.':'Barcode '+code+' TIADA dalam mana-mana PI.');return;}
+      if(ps.length===1){if(open(ps[0])===false)return;return scan(code);}
+      beep(false);alert(ps.length?'Barcode ada dalam '+ps.map(nameOf).join(', ')+' - pilih PI dulu.':'Barcode '+code+' TIADA dalam mana-mana PI.');return;}
     var d=document.getElementById('dbg');if(d)d.textContent='Terima: '+code;
     if(bn){var n=cur.lines.filter(function(l){return has(l,bn[1])&&got(getS(cur),l)<l.n;}).length;setAct(bn);draw();
       flash('BIN '+short(bn[0])+(n?' - sekarang scan barang':' - tiada barang pick ini di bin ini'),n?'f-ok':'f-warn');beep(!!n);refocus();return;}
     var ls=cur.lines.filter(function(l){return match(l,code)===1;});
     if(!ls.length){ls=cur.lines.filter(function(l){return match(l,code)===2;});}
+    if(!ls.length&&cur.sec){var ot=D.pis.filter(function(p){return p.pi===cur.pi&&p.sec!==cur.sec&&p.lines.some(function(l){return match(l,code);});})[0];
+      if(ot){flash('Ini BAHAGIAN '+ot.sec+', bukan '+cur.sec+'. Letak balik, orang bahagian '+ot.sec+' akan ambil.','f-bad');beep(false);return;}}
     if(!ls.length){flash('TIADA dalam '+cur.pi+': '+code,'f-bad');beep(false);return;}
     var s=getS(cur),l=ls.find(function(x){return got(s,x)<x.n;})||ls[0];add(l,1,false);
   }
@@ -225,7 +251,7 @@ main{max-width:720px;margin:0 auto;padding:10px 12px 110px}
   function bodies(p){var s=getS(p),parts=[],out=[''],at=new Date().toISOString(),n=0;
     p.lines.forEach(function(l){var m=s.q[l.k]||{};for(var b in m)if(m[b]>0){parts.push(l.k+'@'+b+'='+m[b]);n+=m[b];}});
     parts.forEach(function(x){var i=out.length-1;if(out[i]&&out[i].length+x.length>1800)out.push(x);else out[i]+=(out[i]?';':'')+x;});
-    return out.map(function(t,i){return '#'+(D.tag||'WH15PICK')+' v1\n'+p.pi+' dev='+DEV+' run='+D.run+' at='+at+' n='+n+' part='+(i+1)+'/'+out.length+'\n'+t;});}
+    return out.map(function(t,i){return '#'+(D.tag||'WH15PICK')+' v1\n'+p.pi+' dev='+DEV+(p.sec?' sec='+p.sec:'')+' run='+D.run+' at='+at+' n='+n+' part='+(i+1)+'/'+out.length+'\n'+t;});}
   function send(p,force){var s=getS(p),v0=s.v||0;if(!s.ch&&!force)return Promise.resolve();
     if(window.__DOC||(D.demo&&!D.tag)){status('CUBAAN - tidak dihantar ke HQ.');return Promise.resolve();}
     var post=function(t){var b=new URLSearchParams();b.append(FIELD,t);return fetch(FORM,{method:'POST',mode:'no-cors',body:b});};
